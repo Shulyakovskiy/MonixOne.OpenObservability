@@ -12,13 +12,19 @@ namespace MonixOne.OpenObservability;
 /// Connects the library's passive stream monitoring to HttpClient content.
 /// Captures only bytes sent or consumed by the caller, with no extra reads or timers.
 /// </summary>
-internal sealed class HttpBodyLoggingHandler(ILogger<HttpBodyLoggingHandler> logger, HttpBodySanitizer sanitizer)
-    : DelegatingHandler
+internal sealed class HttpBodyLoggingHandler(
+    ILogger<HttpBodyLoggingHandler> logger,
+    HttpBodySanitizer sanitizer
+) : DelegatingHandler
 {
-    internal static readonly HttpRequestOptionsKey<Activity> ActivityKey =
-        new("MonixOne.OpenObservability.Activity");
+    internal static readonly HttpRequestOptionsKey<Activity> ActivityKey = new(
+        "MonixOne.OpenObservability.Activity"
+    );
 
-    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override async Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request,
+        CancellationToken cancellationToken
+    )
     {
         if (!logger.IsEnabled(LogLevel.Information))
             return await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
@@ -29,22 +35,33 @@ internal sealed class HttpBodyLoggingHandler(ILogger<HttpBodyLoggingHandler> log
         return response;
     }
 
-    private HttpContent Wrap(HttpContent content, HttpRequestMessage request, HttpResponseMessage? response)
+    private HttpContent Wrap(
+        HttpContent content,
+        HttpRequestMessage request,
+        HttpResponseMessage? response
+    )
     {
         var responseBody = response is not null;
         var fields = new List<KeyValuePair<string, object?>>
         {
             new("http_method", request.Method.Method),
             new("server_address", request.RequestUri?.Host),
-            new("http_status_code", response is null ? null : (int)response.StatusCode)
+            new("http_status_code", response is null ? null : (int)response.StatusCode),
         };
         fields.AddRange(ServiceHttpClientLogEnricher.CreateRequestAttributes(request));
         if (response is not null)
             fields.Add(new("upstream_status_code", (int)response.StatusCode));
-        if (request.Options.TryGetValue(new HttpRequestOptionsKey<string>(HttpRequestMessageOptions.RelativePathTemplate), out var route))
+        if (
+            request.Options.TryGetValue(
+                new HttpRequestOptionsKey<string>(HttpRequestMessageOptions.RelativePathTemplate),
+                out var route
+            )
+        )
             fields.Add(new("http_route", route));
-        return new MonitoredContent(content,
-            new BodyCapture(logger, sanitizer, content.Headers, request, responseBody, fields));
+        return new MonitoredContent(
+            content,
+            new BodyCapture(logger, sanitizer, content.Headers, request, responseBody, fields)
+        );
     }
 
     /// <summary>
@@ -73,20 +90,33 @@ internal sealed class HttpBodyLoggingHandler(ILogger<HttpBodyLoggingHandler> log
         protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
             SerializeToStreamAsync(stream, context, CancellationToken.None);
 
-        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context, CancellationToken cancellationToken)
+        protected override async Task SerializeToStreamAsync(
+            Stream stream,
+            TransportContext? context,
+            CancellationToken cancellationToken
+        )
         {
             var completed = false;
             try
             {
                 // Do not dispose this monitor: its target belongs to the HTTP transport.
                 // The library owns the stream implementation and reports successful writes.
-                await _inner.CopyToAsync(_capture.Monitor(stream, reads: false), context, cancellationToken).ConfigureAwait(false);
+                await _inner
+                    .CopyToAsync(_capture.Monitor(stream, reads: false), context, cancellationToken)
+                    .ConfigureAwait(false);
                 completed = true;
             }
-            finally { _capture.Finish(completed); }
+            finally
+            {
+                _capture.Finish(completed);
+            }
         }
 
-        protected override void SerializeToStream(Stream stream, TransportContext? context, CancellationToken cancellationToken)
+        protected override void SerializeToStream(
+            Stream stream,
+            TransportContext? context,
+            CancellationToken cancellationToken
+        )
         {
             var completed = false;
             try
@@ -94,14 +124,22 @@ internal sealed class HttpBodyLoggingHandler(ILogger<HttpBodyLoggingHandler> log
                 _inner.CopyTo(_capture.Monitor(stream, reads: false), context, cancellationToken);
                 completed = true;
             }
-            finally { _capture.Finish(completed); }
+            finally
+            {
+                _capture.Finish(completed);
+            }
         }
 
         protected override async Task<Stream> CreateContentReadStreamAsync() =>
             await CreateContentReadStreamAsync(CancellationToken.None).ConfigureAwait(false);
 
-        protected override async Task<Stream> CreateContentReadStreamAsync(CancellationToken cancellationToken) =>
-            _capture.Monitor(await _inner.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false), reads: true);
+        protected override async Task<Stream> CreateContentReadStreamAsync(
+            CancellationToken cancellationToken
+        ) =>
+            _capture.Monitor(
+                await _inner.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false),
+                reads: true
+            );
 
         protected override Stream CreateContentReadStream(CancellationToken cancellationToken) =>
             _capture.Monitor(_inner.ReadAsStream(cancellationToken), reads: true);
@@ -139,8 +177,14 @@ internal sealed class HttpBodyLoggingHandler(ILogger<HttpBodyLoggingHandler> log
         private int _count;
         private bool _finished;
 
-        internal BodyCapture(ILogger logger, HttpBodySanitizer sanitizer, HttpContentHeaders headers,
-            HttpRequestMessage request, bool response, List<KeyValuePair<string, object?>> fields)
+        internal BodyCapture(
+            ILogger logger,
+            HttpBodySanitizer sanitizer,
+            HttpContentHeaders headers,
+            HttpRequestMessage request,
+            bool response,
+            List<KeyValuePair<string, object?>> fields
+        )
         {
             _logger = logger;
             _sanitizer = sanitizer;
@@ -150,34 +194,62 @@ internal sealed class HttpBodyLoggingHandler(ILogger<HttpBodyLoggingHandler> log
             _request = request;
             var current = Activity.Current?.Context ?? default;
             _origin = response ? ResolveContext(request, current) : current;
-            _originActivity = response && request.Options.TryGetValue(ActivityKey, out var activity)
-                ? activity : Activity.Current;
+            _originActivity =
+                response && request.Options.TryGetValue(ActivityKey, out var activity)
+                    ? activity
+                    : Activity.Current;
             _fields = fields;
             var mediaType = headers.ContentType?.MediaType;
             if (headers.ContentEncoding.Count > 0)
                 _omission = "content_encoding";
-            else if (mediaType is null || !(mediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase)
-                     || mediaType.EndsWith("+json", StringComparison.OrdinalIgnoreCase)
-                     || mediaType.Equals("application/x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase)))
+            else if (
+                mediaType is null
+                || !(
+                    mediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase)
+                    || mediaType.EndsWith("+json", StringComparison.OrdinalIgnoreCase)
+                    || mediaType.Equals(
+                        "application/x-www-form-urlencoded",
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
+            )
                 _omission = "unsupported_content_type";
             else
             {
                 try
-                { _encoding = Encoding.GetEncoding(headers.ContentType?.CharSet?.Trim('"') ?? "utf-8", EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback); }
-                catch (ArgumentException) { _omission = "unsupported_encoding"; }
+                {
+                    _encoding = Encoding.GetEncoding(
+                        headers.ContentType?.CharSet?.Trim('"') ?? "utf-8",
+                        EncoderFallback.ExceptionFallback,
+                        DecoderFallback.ExceptionFallback
+                    );
+                }
+                catch (ArgumentException)
+                {
+                    _omission = "unsupported_encoding";
+                }
             }
             _buffer = _omission is null ? new byte[HttpLoggingConfiguration.BodyLimitBytes] : [];
         }
 
-        private static ActivityContext ResolveContext(HttpRequestMessage request, ActivityContext fallback)
+        private static ActivityContext ResolveContext(
+            HttpRequestMessage request,
+            ActivityContext fallback
+        )
         {
             if (request.Options.TryGetValue(ActivityKey, out var activity))
                 return activity.Context;
             if (fallback.TraceId != default)
                 return fallback;
-            return request.Headers.TryGetValues("traceparent", out var values)
-                   && ActivityContext.TryParse(values.FirstOrDefault(), traceState: null, out var context)
-                ? context : default;
+            return
+                request.Headers.TryGetValues("traceparent", out var values)
+                && ActivityContext.TryParse(
+                    values.FirstOrDefault(),
+                    traceState: null,
+                    out var context
+                )
+                ? context
+                : default;
         }
 
         internal Stream Monitor(Stream stream, bool reads)
@@ -194,7 +266,11 @@ internal sealed class HttpBodyLoggingHandler(ILogger<HttpBodyLoggingHandler> log
                         Finish(completed: true);
                 };
                 monitor.Disposed += (_, _) => Finish(completed: false);
-                monitor.DidSeek += (_, _) => { lock (_gate) _omission = "non_sequential_read"; };
+                monitor.DidSeek += (_, _) =>
+                {
+                    lock (_gate)
+                        _omission = "non_sequential_read";
+                };
             }
             else
                 monitor.DidWriteAny += (_, bytes) => Append(bytes);
@@ -233,11 +309,20 @@ internal sealed class HttpBodyLoggingHandler(ILogger<HttpBodyLoggingHandler> log
                 try
                 {
                     body = _omission is null
-                        ? _sanitizer.Sanitize(_encoding!.GetString(_buffer, 0, _count), _contentType)
+                        ? _sanitizer.Sanitize(
+                            _encoding!.GetString(_buffer, 0, _count),
+                            _contentType
+                        )
                         : $"[omitted: {_omission}]";
                 }
-                catch (DecoderFallbackException) { body = "[omitted: invalid_encoding]"; }
-                finally { Array.Clear(_buffer); }
+                catch (DecoderFallbackException)
+                {
+                    body = "[omitted: invalid_encoding]";
+                }
+                finally
+                {
+                    Array.Clear(_buffer);
+                }
                 var origin = _response ? _origin : ResolveContext(_request, _origin);
                 if (origin.TraceId != default)
                 {
@@ -246,18 +331,41 @@ internal sealed class HttpBodyLoggingHandler(ILogger<HttpBodyLoggingHandler> log
                     _fields.Add(new("trace_flags", (int)origin.TraceFlags));
                 }
                 _fields.Add(new(_response ? "ResponseBody" : "RequestBody", body));
-                _fields.Add(new(_response ? "http.response.header.content-type" : "http.request.header.content-type", _contentType));
-                var eventId = new EventId(_response ? 1002 : 1001,
-                    _response ? "http.client.response.body" : "http.client.request.body");
+                _fields.Add(
+                    new(
+                        _response
+                            ? "http.response.header.content-type"
+                            : "http.request.header.content-type",
+                        _contentType
+                    )
+                );
+                var eventId = new EventId(
+                    _response ? 1002 : 1001,
+                    _response ? "http.client.response.body" : "http.client.request.body"
+                );
                 var previousActivity = Activity.Current;
-                Activity.Current = !_response && _request.Options.TryGetValue(ActivityKey, out var activity)
-                    ? activity : _originActivity;
+                Activity.Current =
+                    !_response && _request.Options.TryGetValue(ActivityKey, out var activity)
+                        ? activity
+                        : _originActivity;
                 try
                 {
-                    _logger.Log(LogLevel.Information, eventId, _fields, exception: null,
-                        (fields, _) => string.Join(Environment.NewLine, fields.Select(field => $"{field.Key}: {field.Value}")));
+                    _logger.Log(
+                        LogLevel.Information,
+                        eventId,
+                        _fields,
+                        exception: null,
+                        (fields, _) =>
+                            string.Join(
+                                Environment.NewLine,
+                                fields.Select(field => $"{field.Key}: {field.Value}")
+                            )
+                    );
                 }
-                finally { Activity.Current = previousActivity; }
+                finally
+                {
+                    Activity.Current = previousActivity;
+                }
             }
         }
     }

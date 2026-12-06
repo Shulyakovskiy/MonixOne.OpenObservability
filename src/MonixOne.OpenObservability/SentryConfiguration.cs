@@ -6,8 +6,8 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Sentry.Extensions.Logging;
 using Sentry.Extensibility;
+using Sentry.Extensions.Logging;
 
 namespace MonixOne.OpenObservability;
 
@@ -19,8 +19,11 @@ internal static class SentryConfiguration
 {
     private static readonly AsyncLocal<LogContext?> _currentLog = new();
 
-    internal sealed record LogContext(Exception? Exception, EventId EventId,
-        IReadOnlyList<KeyValuePair<string, object?>>? Attributes);
+    internal sealed record LogContext(
+        Exception? Exception,
+        EventId EventId,
+        IReadOnlyList<KeyValuePair<string, object?>>? Attributes
+    );
 
     internal static LogContext? CurrentLog
     {
@@ -55,7 +58,10 @@ internal static class SentryConfiguration
             options.SetBeforeBreadcrumb(SanitizeBreadcrumb);
             options.SetBeforeSend(entry =>
             {
-                if (entry.Exception is not null || CurrentLog is not { Exception: { } loggedException } log)
+                if (
+                    entry.Exception is not null
+                    || CurrentLog is not { Exception: { } loggedException } log
+                )
                     return SanitizeEvent(entry);
 
                 // The provider receives sanitized ILogger state and no raw exception.
@@ -76,8 +82,11 @@ internal static class SentryConfiguration
         }
     }
 
-    internal static SentryEvent SanitizeEvent(SentryEvent entry, Exception? loggedException = null,
-        IReadOnlyList<KeyValuePair<string, object?>>? logAttributes = null)
+    internal static SentryEvent SanitizeEvent(
+        SentryEvent entry,
+        Exception? loggedException = null,
+        IReadOnlyList<KeyValuePair<string, object?>>? logAttributes = null
+    )
     {
         entry.User = new SentryUser();
         foreach (var error in entry.SentryExceptions ?? [])
@@ -102,17 +111,20 @@ internal static class SentryConfiguration
             // The SDK recognizes reserved Exception.Data keys as tags and contexts.
             // Remove those projections as well as the raw mechanism payload.
             foreach (var error in ExceptionDiagnosticsExtensions.EnumerateExceptions(exception))
-                foreach (var key in error.Data.Keys)
-                {
-                    var name = key?.ToString();
-                    if (name?.StartsWith("sentry:tag:", StringComparison.OrdinalIgnoreCase) == true)
-                        entry.UnsetTag(name["sentry:tag:".Length..]);
-                    if (name?.StartsWith("sentry:context:", StringComparison.OrdinalIgnoreCase) == true)
-                        entry.Contexts.Remove(name["sentry:context:".Length..]);
-                }
+            foreach (var key in error.Data.Keys)
+            {
+                var name = key?.ToString();
+                if (name?.StartsWith("sentry:tag:", StringComparison.OrdinalIgnoreCase) == true)
+                    entry.UnsetTag(name["sentry:tag:".Length..]);
+                if (name?.StartsWith("sentry:context:", StringComparison.OrdinalIgnoreCase) == true)
+                    entry.Contexts.Remove(name["sentry:context:".Length..]);
+            }
             foreach (var attribute in ExceptionDiagnosticsExtensions.CreateAttributes(exception))
-                entry.SetExtra(attribute.Key,
-                    logAttributes?.LastOrDefault(field => field.Key == attribute.Key).Value ?? attribute.Value);
+                entry.SetExtra(
+                    attribute.Key,
+                    logAttributes?.LastOrDefault(field => field.Key == attribute.Key).Value
+                        ?? attribute.Value
+                );
             // Sentry's exception interface stores the outermost exception last.
             // Keep inner messages omitted rather than attributing one branch's diagnostics to another.
             if (entry.SentryExceptions?.LastOrDefault() is { } outermost)
@@ -126,7 +138,7 @@ internal static class SentryConfiguration
     {
         entry.Request = new SentryRequest
         {
-            Method = entry.Tags.GetValueOrDefault("http_method") ?? entry.Request.Method
+            Method = entry.Tags.GetValueOrDefault("http_method") ?? entry.Request.Method,
         };
         if (entry.Tags.TryGetValue("http_route", out var route))
             entry.Request.Other["route"] = route;
@@ -145,7 +157,12 @@ internal static class SentryConfiguration
             foreach (var attribute in log.Attributes ?? [])
                 Add(attribute.Key == "Duration" ? "duration_ms" : attribute.Key, attribute.Value);
             if (!string.IsNullOrWhiteSpace(log.EventId.Name))
-                Add("event_name", log.EventId.Name == "RequestResponseLog" ? "http.request.completed" : log.EventId.Name);
+                Add(
+                    "event_name",
+                    log.EventId.Name == "RequestResponseLog"
+                        ? "http.request.completed"
+                        : log.EventId.Name
+                );
             if (Activity.Current is { } activity)
             {
                 Add("trace_id", activity.TraceId.ToString());
@@ -160,19 +177,26 @@ internal static class SentryConfiguration
         if (!data.Keys.Any(key => key is not "trace_id" and not "span_id"))
             return null;
         // Breadcrumb is immutable; the SDK's JSON factory preserves its original timestamp.
-        return Breadcrumb.FromJson(JsonSerializer.SerializeToElement(new
-        {
-            timestamp = breadcrumb.Timestamp,
-            message = data.GetValueOrDefault("event_name") ?? "diagnostic.step",
-            type = "default",
-            data,
-            category = "diagnostics",
-            level = breadcrumb.Level.ToString().ToUpperInvariant()
-        }));
+        return Breadcrumb.FromJson(
+            JsonSerializer.SerializeToElement(
+                new
+                {
+                    timestamp = breadcrumb.Timestamp,
+                    message = data.GetValueOrDefault("event_name") ?? "diagnostic.step",
+                    type = "default",
+                    data,
+                    category = "diagnostics",
+                    level = breadcrumb.Level.ToString().ToUpperInvariant(),
+                }
+            )
+        );
 
         void Add(string key, object? value)
         {
-            if (!IsBreadcrumbField(key) || value is not (string or bool or int or long or double or float or decimal))
+            if (
+                !IsBreadcrumbField(key)
+                || value is not (string or bool or int or long or double or float or decimal)
+            )
                 return;
             var text = Convert.ToString(value, CultureInfo.InvariantCulture);
             if (!string.IsNullOrWhiteSpace(text) && text.Length <= 256)
@@ -180,13 +204,37 @@ internal static class SentryConfiguration
         }
     }
 
-    private static bool IsBreadcrumbField(string key) => key is
-        "event_name" or "operation" or "error_code" or "failure_kind" or "failure_summary" or "http_request_error" or "socket_error_code"
-        or "exception.type" or "json_error_line" or "json_error_byte_position"
-        or "http_method" or "http_route" or "http_status_code" or "http_response_status_code_at_log" or "http_response_started"
-        or "dependency_address" or "dependency_port" or "dependency_http_method" or "dependency_http_route" or "dependency_client"
-        or "upstream_status_code" or "duration_ms" or "retry_attempt" or "retry_delay_ms" or "timeout_ms"
-        or "cancellation_source" or "circuit_state" or "trace_id" or "span_id";
+    private static bool IsBreadcrumbField(string key) =>
+        key
+            is "event_name"
+                or "operation"
+                or "error_code"
+                or "failure_kind"
+                or "failure_summary"
+                or "http_request_error"
+                or "socket_error_code"
+                or "exception.type"
+                or "json_error_line"
+                or "json_error_byte_position"
+                or "http_method"
+                or "http_route"
+                or "http_status_code"
+                or "http_response_status_code_at_log"
+                or "http_response_started"
+                or "dependency_address"
+                or "dependency_port"
+                or "dependency_http_method"
+                or "dependency_http_route"
+                or "dependency_client"
+                or "upstream_status_code"
+                or "duration_ms"
+                or "retry_attempt"
+                or "retry_delay_ms"
+                or "timeout_ms"
+                or "cancellation_source"
+                or "circuit_state"
+                or "trace_id"
+                or "span_id";
 
     internal static SentryTransaction SanitizeTransaction(SentryTransaction transaction)
     {
@@ -202,7 +250,11 @@ internal static class SentryConfiguration
                 transaction.SetData(key, null);
             transaction.UnsetTag(key);
         }
-        foreach (var span in transaction.Spans.Where(span => span.Operation.StartsWith("http", StringComparison.OrdinalIgnoreCase)))
+        foreach (
+            var span in transaction.Spans.Where(span =>
+                span.Operation.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+            )
+        )
         {
             span.Description = span.Operation;
             foreach (var key in HttpTraceEnrichment.RawUrlFields)

@@ -1,12 +1,12 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Routing.Patterns;
-using System.Text.Json;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using MonixOne.OpenObservability;
 using Polly.Timeout;
@@ -21,20 +21,43 @@ public sealed class ExceptionDiagnosticsTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task OrdinaryLogError_EnrichesHttp200JsonFailureAndNeverPassesRawExceptionToProviders(bool nested)
+    public async Task OrdinaryLogError_EnrichesHttp200JsonFailureAndNeverPassesRawExceptionToProviders(
+        bool nested
+    )
     {
         using var logs = new RecordingProvider();
         using var host = CreateHost(logs);
-        using var request = new HttpRequestMessage(HttpMethod.Post,
-            "https://private-user:private-password@service.test:8443/session/private-id?token=private-query#private-fragment");
-        request.Options.Set(new HttpRequestOptionsKey<string>(HttpRequestMessageOptions.RelativePathTemplate), "/session/{id}");
-        request.Options.Set(new HttpRequestOptionsKey<Type>(HttpRequestMessageOptions.InterfaceType), typeof(ExceptionDiagnosticsTests));
+        using var request = new HttpRequestMessage(
+            HttpMethod.Post,
+            "https://private-user:private-password@service.test:8443/session/private-id?token=private-query#private-fragment"
+        );
+        request.Options.Set(
+            new HttpRequestOptionsKey<string>(HttpRequestMessageOptions.RelativePathTemplate),
+            "/session/{id}"
+        );
+        request.Options.Set(
+            new HttpRequestOptionsKey<Type>(HttpRequestMessageOptions.InterfaceType),
+            typeof(ExceptionDiagnosticsTests)
+        );
         request.Headers.Add("Authorization", "Bearer private-authorization");
         using var response = new HttpResponseMessage(HttpStatusCode.OK)
-        { Content = new StringContent("{\"access_token\":\"private-response-token\"}") };
-        var exception = await ApiException.Create("private-refit-message", request, HttpMethod.Post,
-            response, new RefitSettings(), new JsonException("private-json-message", "$.private-path", 2, 17,
-                nested ? new FormatException("private-format-message") : null));
+        {
+            Content = new StringContent("{\"access_token\":\"private-response-token\"}"),
+        };
+        var exception = await ApiException.Create(
+            "private-refit-message",
+            request,
+            HttpMethod.Post,
+            response,
+            new RefitSettings(),
+            new JsonException(
+                "private-json-message",
+                "$.private-path",
+                2,
+                17,
+                nested ? new FormatException("private-format-message") : null
+            )
+        );
         var logger = host.Services.GetRequiredService<ILogger<ExceptionDiagnosticsTests>>();
 
         logger.LogError(exception, "Operation failed for {request_id}", "visible-request");
@@ -42,21 +65,48 @@ public sealed class ExceptionDiagnosticsTests
         var entry = logs.Entries.ShouldHaveSingleItem();
         entry.Exception.ShouldBeNull();
         entry.Text.ShouldNotContain("private-");
-        entry.Attributes.ShouldContain(pair => pair.Key == "status_code" && Equals(pair.Value, 200));
-        entry.Attributes.ShouldContain(pair => pair.Key == "upstream_status_code" && Equals(pair.Value, 200));
-        entry.Attributes.ShouldContain(pair => pair.Key == "dependency_address" && Equals(pair.Value, "service.test"));
-        entry.Attributes.ShouldContain(pair => pair.Key == "dependency_port" && Equals(pair.Value, 8443));
-        entry.Attributes.ShouldContain(pair => pair.Key == "dependency_http_route" && Equals(pair.Value, "/session/{id}"));
-        entry.Attributes.ShouldContain(pair => pair.Key == "dependency_http_method" && Equals(pair.Value, "POST"));
-        entry.Attributes.ShouldContain(pair => pair.Key == "dependency_client" && Equals(pair.Value, typeof(ExceptionDiagnosticsTests).FullName));
-        entry.Attributes.ShouldContain(pair => pair.Key == "failure_kind" && Equals(pair.Value, "response_deserialization"));
-        entry.Attributes.ShouldContain(pair => pair.Key == "exception_root_type"
-            && Equals(pair.Value, nested ? nameof(FormatException) : nameof(JsonException)));
-        entry.Attributes.ShouldContain(pair => pair.Key == "json_error_line" && Equals(pair.Value, 2L));
-        entry.Attributes.ShouldContain(pair => pair.Key == "json_error_byte_position" && Equals(pair.Value, 17L));
-        entry.Attributes.ShouldContain(pair => pair.Key == "failure_summary" && Equals(pair.Value,
-            "HTTP response JSON error (HTTP 200)"));
-        entry.Attributes.ShouldContain(pair => pair.Key == "request_id" && Equals(pair.Value, "visible-request"));
+        entry.Attributes.ShouldContain(pair =>
+            pair.Key == "status_code" && Equals(pair.Value, 200)
+        );
+        entry.Attributes.ShouldContain(pair =>
+            pair.Key == "upstream_status_code" && Equals(pair.Value, 200)
+        );
+        entry.Attributes.ShouldContain(pair =>
+            pair.Key == "dependency_address" && Equals(pair.Value, "service.test")
+        );
+        entry.Attributes.ShouldContain(pair =>
+            pair.Key == "dependency_port" && Equals(pair.Value, 8443)
+        );
+        entry.Attributes.ShouldContain(pair =>
+            pair.Key == "dependency_http_route" && Equals(pair.Value, "/session/{id}")
+        );
+        entry.Attributes.ShouldContain(pair =>
+            pair.Key == "dependency_http_method" && Equals(pair.Value, "POST")
+        );
+        entry.Attributes.ShouldContain(pair =>
+            pair.Key == "dependency_client"
+            && Equals(pair.Value, typeof(ExceptionDiagnosticsTests).FullName)
+        );
+        entry.Attributes.ShouldContain(pair =>
+            pair.Key == "failure_kind" && Equals(pair.Value, "response_deserialization")
+        );
+        entry.Attributes.ShouldContain(pair =>
+            pair.Key == "exception_root_type"
+            && Equals(pair.Value, nested ? nameof(FormatException) : nameof(JsonException))
+        );
+        entry.Attributes.ShouldContain(pair =>
+            pair.Key == "json_error_line" && Equals(pair.Value, 2L)
+        );
+        entry.Attributes.ShouldContain(pair =>
+            pair.Key == "json_error_byte_position" && Equals(pair.Value, 17L)
+        );
+        entry.Attributes.ShouldContain(pair =>
+            pair.Key == "failure_summary"
+            && Equals(pair.Value, "HTTP response JSON error (HTTP 200)")
+        );
+        entry.Attributes.ShouldContain(pair =>
+            pair.Key == "request_id" && Equals(pair.Value, "visible-request")
+        );
     }
 
     [Theory]
@@ -64,14 +114,22 @@ public sealed class ExceptionDiagnosticsTests
     [InlineData("canceled", "canceled", "Canceled: unknown")]
     [InlineData("http", "http_status", "HTTP response error: 503")]
     [InlineData("transport", "transport", "Transport error")]
-    public void OrdinaryLogError_ClassifiesFailureWithoutExceptionMessages(string input, string expected, string summary)
+    public void OrdinaryLogError_ClassifiesFailureWithoutExceptionMessages(
+        string input,
+        string expected,
+        string summary
+    )
     {
         Exception exception = input switch
         {
             "timeout" => new TimeoutRejectedException("private-timeout-message"),
             "canceled" => new OperationCanceledException("private-cancellation-message"),
-            "http" => new HttpRequestException("private-http-message", null, HttpStatusCode.ServiceUnavailable),
-            _ => new HttpRequestException("private-transport-message")
+            "http" => new HttpRequestException(
+                "private-http-message",
+                null,
+                HttpStatusCode.ServiceUnavailable
+            ),
+            _ => new HttpRequestException("private-transport-message"),
         };
         using var logs = new RecordingProvider();
         using var host = CreateHost(logs);
@@ -82,8 +140,12 @@ public sealed class ExceptionDiagnosticsTests
         var entry = logs.Entries.ShouldHaveSingleItem();
         entry.Exception.ShouldBeNull();
         entry.Text.ShouldNotContain("private-");
-        entry.Attributes.ShouldContain(pair => pair.Key == "failure_kind" && Equals(pair.Value, expected));
-        entry.Attributes.ShouldContain(pair => pair.Key == "failure_summary" && Equals(pair.Value, summary));
+        entry.Attributes.ShouldContain(pair =>
+            pair.Key == "failure_kind" && Equals(pair.Value, expected)
+        );
+        entry.Attributes.ShouldContain(pair =>
+            pair.Key == "failure_summary" && Equals(pair.Value, summary)
+        );
         entry.Text.Split(Environment.NewLine)[0].ShouldBe($"Operation failed [{summary}]");
     }
 
@@ -99,22 +161,47 @@ public sealed class ExceptionDiagnosticsTests
         context.Request.Path = "/users/private-user";
         context.Request.QueryString = new QueryString("?token=private-query");
         context.Response.StatusCode = status;
-        context.SetEndpoint(new RouteEndpoint(_ => Task.CompletedTask,
-            RoutePatternFactory.Parse("/users/{id}"), 0, EndpointMetadataCollection.Empty, "users"));
+        context.SetEndpoint(
+            new RouteEndpoint(
+                _ => Task.CompletedTask,
+                RoutePatternFactory.Parse("/users/{id}"),
+                0,
+                EndpointMetadataCollection.Empty,
+                "users"
+            )
+        );
         host.Services.GetRequiredService<IHttpContextAccessor>().HttpContext = context;
         try
         {
             host.Services.GetRequiredService<ILogger<ExceptionDiagnosticsTests>>()
-                .LogWarning(new HttpRequestException("private-exception", null, HttpStatusCode.ServiceUnavailable), "Update rejected");
+                .LogWarning(
+                    new HttpRequestException(
+                        "private-exception",
+                        null,
+                        HttpStatusCode.ServiceUnavailable
+                    ),
+                    "Update rejected"
+                );
             var entry = logs.Entries.ShouldHaveSingleItem();
-            entry.Attributes.ShouldContain(pair => pair.Key == "http_route" && Equals(pair.Value, "/users/{id}"));
-            entry.Attributes.ShouldContain(pair => pair.Key == "http_response_status_code_at_log" && Equals(pair.Value, status));
-            entry.Attributes.ShouldContain(pair => pair.Key == "http_response_started" && Equals(pair.Value, false));
-            entry.Attributes.ShouldContain(pair => pair.Key == "upstream_status_code" && Equals(pair.Value, 503));
+            entry.Attributes.ShouldContain(pair =>
+                pair.Key == "http_route" && Equals(pair.Value, "/users/{id}")
+            );
+            entry.Attributes.ShouldContain(pair =>
+                pair.Key == "http_response_status_code_at_log" && Equals(pair.Value, status)
+            );
+            entry.Attributes.ShouldContain(pair =>
+                pair.Key == "http_response_started" && Equals(pair.Value, false)
+            );
+            entry.Attributes.ShouldContain(pair =>
+                pair.Key == "upstream_status_code" && Equals(pair.Value, 503)
+            );
             entry.Attributes.ShouldNotContain(pair => pair.Key == "http_status_code");
             entry.Text.ShouldNotContain("private-");
         }
-        finally { host.Services.GetRequiredService<IHttpContextAccessor>().HttpContext = null; }
+        finally
+        {
+            host.Services.GetRequiredService<IHttpContextAccessor>().HttpContext = null;
+        }
     }
 
     [Fact]
@@ -123,12 +210,18 @@ public sealed class ExceptionDiagnosticsTests
         using var logs = new RecordingProvider();
         using var factory = LoggerFactory.Create(logging => logging.AddProvider(logs));
         var logger = factory.CreateLogger("standalone");
-        using (logger.BeginExceptionDiagnostics(new HttpRequestException("private-message", null, HttpStatusCode.BadGateway)))
+        using (
+            logger.BeginExceptionDiagnostics(
+                new HttpRequestException("private-message", null, HttpStatusCode.BadGateway)
+            )
+        )
             logger.LogWarning("Operation failed");
 
         var entry = logs.Entries.ShouldHaveSingleItem();
         entry.Text.ShouldNotContain("private-message");
-        entry.Attributes.ShouldContain(pair => pair.Key == "status_code" && Equals(pair.Value, 502));
+        entry.Attributes.ShouldContain(pair =>
+            pair.Key == "status_code" && Equals(pair.Value, 502)
+        );
     }
 
     [Fact]
@@ -168,16 +261,22 @@ public sealed class ExceptionDiagnosticsTests
     {
         using var logs = new RecordingProvider();
         using var host = CreateHost(logs);
-        var error = new AggregateException(new InvalidOperationException("private-first"),
-            new JsonException("private-json", "$.private-path", 3, 7));
+        var error = new AggregateException(
+            new InvalidOperationException("private-first"),
+            new JsonException("private-json", "$.private-path", 3, 7)
+        );
 
         host.Services.GetRequiredService<ILogger<ExceptionDiagnosticsTests>>()
             .LogError(error, "Parallel operations failed");
 
         var entry = logs.Entries.ShouldHaveSingleItem();
         entry.Text.ShouldNotContain("private-");
-        entry.Attributes.ShouldContain(pair => pair.Key == "failure_kind" && Equals(pair.Value, "json"));
-        entry.Attributes.ShouldContain(pair => pair.Key == "json_error_line" && Equals(pair.Value, 3L));
+        entry.Attributes.ShouldContain(pair =>
+            pair.Key == "failure_kind" && Equals(pair.Value, "json")
+        );
+        entry.Attributes.ShouldContain(pair =>
+            pair.Key == "json_error_line" && Equals(pair.Value, 3L)
+        );
     }
 
     [Theory]
@@ -186,9 +285,12 @@ public sealed class ExceptionDiagnosticsTests
     public void JsonFailure_WithoutResponseEvidence_IsNeutral(bool incomingRequest)
     {
         var json = new JsonException("private-json", "$.private-path", 1, 2);
-        Exception error = incomingRequest ? new BadHttpRequestException("private-request", 400, json) : json;
-        var attributes = ExceptionDiagnosticsExtensions.CreateAttributes(error,
-            TestContext.Current.CancellationToken).ToDictionary();
+        Exception error = incomingRequest
+            ? new BadHttpRequestException("private-request", 400, json)
+            : json;
+        var attributes = ExceptionDiagnosticsExtensions
+            .CreateAttributes(error, TestContext.Current.CancellationToken)
+            .ToDictionary();
 
         attributes["failure_kind"].ShouldBe("json");
         attributes["json_error_line"].ShouldBe(1L);
@@ -204,8 +306,10 @@ public sealed class ExceptionDiagnosticsTests
         var api = await ApiException.Create(request, request.Method, response, new RefitSettings());
         var error = new AggregateException(api, new JsonException("private-json"));
 
-        ExceptionDiagnosticsExtensions.CreateAttributes(error,
-            TestContext.Current.CancellationToken).ToDictionary()["failure_kind"].ShouldBe("json");
+        ExceptionDiagnosticsExtensions
+            .CreateAttributes(error, TestContext.Current.CancellationToken)
+            .ToDictionary()["failure_kind"]
+            .ShouldBe("json");
     }
 
     [Theory]
@@ -215,9 +319,14 @@ public sealed class ExceptionDiagnosticsTests
     [InlineData(HttpRequestError.ResponseEnded)]
     public void TransportFailure_ReportsTypedReasonWithoutMessages(HttpRequestError reason)
     {
-        var error = new HttpRequestException(reason, "private-message", new SocketException((int)SocketError.ConnectionRefused));
-        var attributes = ExceptionDiagnosticsExtensions.CreateAttributes(error,
-            TestContext.Current.CancellationToken).ToDictionary();
+        var error = new HttpRequestException(
+            reason,
+            "private-message",
+            new SocketException((int)SocketError.ConnectionRefused)
+        );
+        var attributes = ExceptionDiagnosticsExtensions
+            .CreateAttributes(error, TestContext.Current.CancellationToken)
+            .ToDictionary();
 
         attributes["failure_kind"].ShouldBe("transport");
         attributes["http_request_error"].ShouldBe(reason.ToString());
@@ -229,9 +338,12 @@ public sealed class ExceptionDiagnosticsTests
     [Fact]
     public void StreamFailure_ReportsHttpIOExceptionReason()
     {
-        var attributes = ExceptionDiagnosticsExtensions.CreateAttributes(
-            new HttpIOException(HttpRequestError.ResponseEnded, "private-message"),
-            TestContext.Current.CancellationToken).ToDictionary();
+        var attributes = ExceptionDiagnosticsExtensions
+            .CreateAttributes(
+                new HttpIOException(HttpRequestError.ResponseEnded, "private-message"),
+                TestContext.Current.CancellationToken
+            )
+            .ToDictionary();
 
         attributes["failure_kind"].ShouldBe("transport");
         attributes["http_request_error"].ShouldBe("ResponseEnded");
@@ -240,12 +352,20 @@ public sealed class ExceptionDiagnosticsTests
     [Fact]
     public void RefitTransportFailure_RetainsDependencyWithoutAResponseStatus()
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, "https://service.test/private-path?token=private-query");
-        var error = new ApiRequestException(request, request.Method, new RefitSettings(),
-            new HttpRequestException(HttpRequestError.NameResolutionError, "private-dns"));
+        using var request = new HttpRequestMessage(
+            HttpMethod.Get,
+            "https://service.test/private-path?token=private-query"
+        );
+        var error = new ApiRequestException(
+            request,
+            request.Method,
+            new RefitSettings(),
+            new HttpRequestException(HttpRequestError.NameResolutionError, "private-dns")
+        );
 
-        var attributes = ExceptionDiagnosticsExtensions.CreateAttributes(error,
-            TestContext.Current.CancellationToken).ToDictionary();
+        var attributes = ExceptionDiagnosticsExtensions
+            .CreateAttributes(error, TestContext.Current.CancellationToken)
+            .ToDictionary();
 
         attributes["dependency_address"].ShouldBe("service.test");
         attributes["http_request_error"].ShouldBe("NameResolutionError");
@@ -264,8 +384,12 @@ public sealed class ExceptionDiagnosticsTests
         unrelated.Cancel();
         var token = source == "request_aborted" ? request.Token : unrelated.Token;
 
-        var attributes = ExceptionDiagnosticsExtensions.CreateAttributes(
-            new OperationCanceledException("private-cancellation", token), request.Token).ToDictionary();
+        var attributes = ExceptionDiagnosticsExtensions
+            .CreateAttributes(
+                new OperationCanceledException("private-cancellation", token),
+                request.Token
+            )
+            .ToDictionary();
 
         attributes["failure_kind"].ShouldBe("canceled");
         attributes["cancellation_source"].ShouldBe(source);
@@ -274,9 +398,13 @@ public sealed class ExceptionDiagnosticsTests
     [Fact]
     public void HttpClientTimeout_WrappedInCancellation_IsATimeout()
     {
-        var error = new TaskCanceledException("private-cancellation", new TimeoutException("private-timeout"));
-        var attributes = ExceptionDiagnosticsExtensions.CreateAttributes(error,
-            TestContext.Current.CancellationToken).ToDictionary();
+        var error = new TaskCanceledException(
+            "private-cancellation",
+            new TimeoutException("private-timeout")
+        );
+        var attributes = ExceptionDiagnosticsExtensions
+            .CreateAttributes(error, TestContext.Current.CancellationToken)
+            .ToDictionary();
 
         attributes["failure_kind"].ShouldBe("timeout");
         attributes["cancellation_source"].ShouldBe("timeout");
@@ -287,7 +415,12 @@ public sealed class ExceptionDiagnosticsTests
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, "https://service.test/");
         using var response = new HttpResponseMessage((HttpStatusCode)0);
-        var error = await ApiException.Create(request, request.Method, response, new RefitSettings());
+        var error = await ApiException.Create(
+            request,
+            request.Method,
+            response,
+            new RefitSettings()
+        );
 
         error.GetHttpStatusCode().ShouldBeNull();
     }
@@ -300,26 +433,42 @@ public sealed class ExceptionDiagnosticsTests
         var state = new Dictionary<string, object?>
         {
             ["operation_id"] = "visible-operation",
-            ["exception_type"] = "stale-type"
+            ["exception_type"] = "stale-type",
         };
 
         host.Services.GetRequiredService<ILogger<ExceptionDiagnosticsTests>>()
-            .Log(LogLevel.Error, new EventId(0, "operation.failed"), state,
-                new InvalidOperationException("private-error"), (_, _) => "Operation failed");
+            .Log(
+                LogLevel.Error,
+                new EventId(0, "operation.failed"),
+                state,
+                new InvalidOperationException("private-error"),
+                (_, _) => "Operation failed"
+            );
 
         var entry = logs.Entries.ShouldHaveSingleItem();
-        entry.Attributes.ShouldContain(pair => pair.Key == "operation_id" && Equals(pair.Value, "visible-operation"));
-        entry.Attributes.Where(pair => pair.Key == "exception_type").ShouldHaveSingleItem()
+        entry.Attributes.ShouldContain(pair =>
+            pair.Key == "operation_id" && Equals(pair.Value, "visible-operation")
+        );
+        entry
+            .Attributes.Where(pair => pair.Key == "exception_type")
+            .ShouldHaveSingleItem()
             .Value.ShouldBe(nameof(InvalidOperationException));
         entry.Text.ShouldNotContain("private-");
     }
 
     private static HostApplicationBuilder CreateBuilder()
     {
-        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
-        { DisableDefaults = true, EnvironmentName = "Tests" });
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
-        { ["Observability:Logging:ConsoleEnabled"] = "false", ["Sentry:Dsn"] = "", ["SENTRY_DSN"] = "" });
+        var builder = Host.CreateApplicationBuilder(
+            new HostApplicationBuilderSettings { DisableDefaults = true, EnvironmentName = "Tests" }
+        );
+        builder.Configuration.AddInMemoryCollection(
+            new Dictionary<string, string?>
+            {
+                ["Observability:Logging:ConsoleEnabled"] = "false",
+                ["Sentry:Dsn"] = "",
+                ["SENTRY_DSN"] = "",
+            }
+        );
         return builder;
     }
 
@@ -335,28 +484,49 @@ public sealed class ExceptionDiagnosticsTests
     {
         private IExternalScopeProvider _scopes = new LoggerExternalScopeProvider();
         public List<Entry> Entries { get; } = [];
+
         public ILogger CreateLogger(string categoryName) => new Recorder(this);
-        public void SetScopeProvider(IExternalScopeProvider scopeProvider) => _scopes = scopeProvider;
+
+        public void SetScopeProvider(IExternalScopeProvider scopeProvider) =>
+            _scopes = scopeProvider;
+
         public void Dispose() { }
 
-        public sealed record Entry(List<KeyValuePair<string, object?>> Attributes, string Message, Exception? Exception)
+        public sealed record Entry(
+            List<KeyValuePair<string, object?>> Attributes,
+            string Message,
+            Exception? Exception
+        )
         {
-            public string Text => Message + string.Join(" ", Attributes.Select(pair => $"{pair.Key}={pair.Value}"));
+            public string Text =>
+                Message + string.Join(" ", Attributes.Select(pair => $"{pair.Key}={pair.Value}"));
         }
 
         private sealed class Recorder(RecordingProvider owner) : ILogger
         {
-            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => owner._scopes.Push(state);
+            public IDisposable? BeginScope<TState>(TState state)
+                where TState : notnull => owner._scopes.Push(state);
+
             public bool IsEnabled(LogLevel level) => true;
-            public void Log<TState>(LogLevel level, EventId id, TState state, Exception? exception,
-                Func<TState, Exception?, string> formatter)
+
+            public void Log<TState>(
+                LogLevel level,
+                EventId id,
+                TState state,
+                Exception? exception,
+                Func<TState, Exception?, string> formatter
+            )
             {
-                var attributes = (state as IEnumerable<KeyValuePair<string, object?>>)?.ToList() ?? [];
-                owner._scopes.ForEachScope((scope, fields) =>
-                {
-                    if (scope is IEnumerable<KeyValuePair<string, object?>> values)
-                        fields.AddRange(values);
-                }, attributes);
+                var attributes = (state as IEnumerable<KeyValuePair<string, object?>>)?.ToList()
+                    ?? [];
+                owner._scopes.ForEachScope(
+                    (scope, fields) =>
+                    {
+                        if (scope is IEnumerable<KeyValuePair<string, object?>> values)
+                            fields.AddRange(values);
+                    },
+                    attributes
+                );
                 owner.Entries.Add(new Entry(attributes, formatter(state, exception), exception));
             }
         }

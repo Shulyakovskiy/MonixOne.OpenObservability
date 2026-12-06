@@ -10,12 +10,25 @@ namespace MonixOne.OpenObservability;
 internal static class HttpTraceEnrichment
 {
     internal static readonly string[] RawUrlFields =
-        ["url", "url.full", "url.path", "url.query", "http.url", "http.target", "http.query"];
+    [
+        "url",
+        "url.full",
+        "url.path",
+        "url.query",
+        "http.url",
+        "http.target",
+        "http.query",
+    ];
 
     internal static void EnrichClientRequest(Activity activity, HttpRequestMessage request)
     {
         request.Options.Set(HttpBodyLoggingHandler.ActivityKey, activity);
-        if (request.Options.TryGetValue(new HttpRequestOptionsKey<string>(HttpRequestMessageOptions.RelativePathTemplate), out var route))
+        if (
+            request.Options.TryGetValue(
+                new HttpRequestOptionsKey<string>(HttpRequestMessageOptions.RelativePathTemplate),
+                out var route
+            )
+        )
             activity.SetTag("http.route", route);
     }
 
@@ -25,6 +38,8 @@ internal static class HttpTraceEnrichment
             activity.SetTag(key, null);
         activity.SetStatus(activity.Status);
         if (activity.GetTagItem("http.request.method") is string method)
-            activity.DisplayName = activity.GetTagItem("http.route") is string route ? $"{method} {route}" : method;
+            activity.DisplayName = activity.GetTagItem("http.route") is string route
+                ? $"{method} {route}"
+                : method;
     }
 }

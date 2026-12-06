@@ -25,7 +25,10 @@ public static class HttpPipelineExtensions
 /// Uses the platform Activity trace for responses, structured logs and Sentry.
 /// Creates a fallback activity only when the hosting pipeline has none.
 /// </summary>
-internal sealed class CorrelationMiddleware(RequestDelegate next, ILogger<CorrelationMiddleware> logger)
+internal sealed class CorrelationMiddleware(
+    RequestDelegate next,
+    ILogger<CorrelationMiddleware> logger
+)
 {
     public async Task Invoke(HttpContext context)
     {
@@ -45,12 +48,15 @@ internal sealed class CorrelationMiddleware(RequestDelegate next, ILogger<Correl
                 scope.ClearBreadcrumbs();
                 scope.SetTag(LogProperties.TraceId, traceId);
                 scope.SetTag(LogProperties.SpanId, activity.SpanId.ToString());
-                var route = (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? "{unmatched}";
+                var route = (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText
+                    ?? "{unmatched}";
                 scope.SetTag("endpoint", route);
                 scope.SetTag("http_route", route);
                 scope.SetTag("http_method", context.Request.Method);
             });
-            using var scope = logger.BeginScope(new Dictionary<string, object?> { [LogProperties.TraceId] = traceId });
+            using var scope = logger.BeginScope(
+                new Dictionary<string, object?> { [LogProperties.TraceId] = traceId }
+            );
             await next(context);
         }
         finally

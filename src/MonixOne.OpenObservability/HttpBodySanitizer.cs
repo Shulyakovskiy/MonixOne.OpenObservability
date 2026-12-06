@@ -14,19 +14,70 @@ internal sealed class HttpBodySanitizer
 {
     private static readonly string[] _sensitiveFields =
     [
-        "*password*", "*passwd*", "*pwd*", "*secret*", "*token*", "*api_key*", "*api-key*", "*apikey*",
-        "*authorization*", "*cookie*", "*credential*", "*otp*", "*assertion*", "*challenge*", "*signature*",
-        "*email*", "*phone*", "*contactvalue*", "*contact_value*", "*private*key*", "*signing*key*", "*hmac*key*",
-        "code", "*.code", "*code_verifier*", "*codeverifier*", "*verificationcode*", "*verification_code*",
-        "*confirmationcode*", "*confirmation_code*", "*error_description*", "*errordescription*",
-        "*message*", "*detail*", "*exception*", "*stacktrace*",
-        "text", "*.text", "body", "*.body", "destination", "*.destination", "number", "*.number",
-        "*firstname*", "*lastname*", "*fullname*", "*first_name*", "*last_name*", "*full_name*", "*birth*",
-        "*cardnumber*", "*card_number*", "*cvv*", "*ssn*", "*iban*"
+        "*password*",
+        "*passwd*",
+        "*pwd*",
+        "*secret*",
+        "*token*",
+        "*api_key*",
+        "*api-key*",
+        "*apikey*",
+        "*authorization*",
+        "*cookie*",
+        "*credential*",
+        "*otp*",
+        "*assertion*",
+        "*challenge*",
+        "*signature*",
+        "*email*",
+        "*phone*",
+        "*contactvalue*",
+        "*contact_value*",
+        "*private*key*",
+        "*signing*key*",
+        "*hmac*key*",
+        "code",
+        "*.code",
+        "*code_verifier*",
+        "*codeverifier*",
+        "*verificationcode*",
+        "*verification_code*",
+        "*confirmationcode*",
+        "*confirmation_code*",
+        "*error_description*",
+        "*errordescription*",
+        "*message*",
+        "*detail*",
+        "*exception*",
+        "*stacktrace*",
+        "text",
+        "*.text",
+        "body",
+        "*.body",
+        "destination",
+        "*.destination",
+        "number",
+        "*.number",
+        "*firstname*",
+        "*lastname*",
+        "*fullname*",
+        "*first_name*",
+        "*last_name*",
+        "*full_name*",
+        "*birth*",
+        "*cardnumber*",
+        "*card_number*",
+        "*cvv*",
+        "*ssn*",
+        "*iban*",
     ];
 
     private static readonly Dictionary<string, Func<string, string>> _partialMasks =
-        _sensitiveFields.ToDictionary(field => field, _ => (Func<string, string>)MaskValue, StringComparer.OrdinalIgnoreCase);
+        _sensitiveFields.ToDictionary(
+            field => field,
+            _ => (Func<string, string>)MaskValue,
+            StringComparer.OrdinalIgnoreCase
+        );
 
     internal string Sanitize(string body, string? contentType)
     {
@@ -39,31 +90,63 @@ internal sealed class HttpBodySanitizer
         {
             var mediaType = contentType?.Split(';', 2)[0].Trim();
             string masked;
-            if (string.Equals(mediaType, "application/x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase))
+            if (
+                string.Equals(
+                    mediaType,
+                    "application/x-www-form-urlencoded",
+                    StringComparison.OrdinalIgnoreCase
+                )
+            )
             {
                 // Decode field names and repeated values with the platform parser.
                 // Apply the library's field rules to each value, preserving repeated fields.
                 var form = QueryHelpers.ParseQuery(body);
-                masked = JsonSerializer.Serialize(form.ToDictionary(field => field.Key,
-                    field => field.Value.Select(value =>
-                    {
-                        var json = JsonSerializer.Serialize(new Dictionary<string, string?> { [field.Key] = value });
-                        using var document = JsonDocument.Parse(json.MaskFields(_sensitiveFields, "[REDACTED]", _partialMasks));
-                        return document.RootElement.GetProperty(field.Key).GetString();
-                    }).ToArray()));
+                masked = JsonSerializer.Serialize(
+                    form.ToDictionary(
+                        field => field.Key,
+                        field =>
+                            field
+                                .Value.Select(value =>
+                                {
+                                    var json = JsonSerializer.Serialize(
+                                        new Dictionary<string, string?> { [field.Key] = value }
+                                    );
+                                    using var document = JsonDocument.Parse(
+                                        json.MaskFields(
+                                            _sensitiveFields,
+                                            "[REDACTED]",
+                                            _partialMasks
+                                        )
+                                    );
+                                    return document.RootElement.GetProperty(field.Key).GetString();
+                                })
+                                .ToArray()
+                    )
+                );
             }
-            else if (string.Equals(mediaType, "application/json", StringComparison.OrdinalIgnoreCase)
-                     || mediaType?.EndsWith("+json", StringComparison.OrdinalIgnoreCase) == true)
+            else if (
+                string.Equals(mediaType, "application/json", StringComparison.OrdinalIgnoreCase)
+                || mediaType?.EndsWith("+json", StringComparison.OrdinalIgnoreCase) == true
+            )
             {
-                using var document = JsonDocument.Parse(body, new JsonDocumentOptions { MaxDepth = 32 });
-                if (document.RootElement.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array))
+                using var document = JsonDocument.Parse(
+                    body,
+                    new JsonDocumentOptions { MaxDepth = 32 }
+                );
+                if (
+                    document.RootElement.ValueKind
+                    is not (JsonValueKind.Object or JsonValueKind.Array)
+                )
                     return "[omitted: unsupported_json_root]";
 
                 // JsonMasking 2.0.0 skips partial callbacks for a root array.
                 // A neutral object wrapper uses its existing recursive implementation instead.
                 var rootArray = document.RootElement.ValueKind == JsonValueKind.Array;
-                masked = (rootArray ? "{\"items\":" + body + "}" : body)
-                    .MaskFields(_sensitiveFields, "[REDACTED]", _partialMasks);
+                masked = (rootArray ? "{\"items\":" + body + "}" : body).MaskFields(
+                    _sensitiveFields,
+                    "[REDACTED]",
+                    _partialMasks
+                );
                 if (rootArray)
                 {
                     using var wrapper = JsonDocument.Parse(masked);

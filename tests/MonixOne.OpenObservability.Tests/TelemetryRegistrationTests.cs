@@ -19,9 +19,17 @@ public sealed class TelemetryRegistrationTests
     [Fact]
     public async Task SingleRegistration_CollectsBuiltInRuntimeMetricsWithoutInstrumentationAdapters()
     {
-        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
-        { ["Observability:Logging:ConsoleEnabled"] = "false", ["Sentry:Dsn"] = "", ["SENTRY_DSN"] = "" });
+        var builder = Host.CreateApplicationBuilder(
+            new HostApplicationBuilderSettings { DisableDefaults = true }
+        );
+        builder.Configuration.AddInMemoryCollection(
+            new Dictionary<string, string?>
+            {
+                ["Observability:Logging:ConsoleEnabled"] = "false",
+                ["Sentry:Dsn"] = "",
+                ["SENTRY_DSN"] = "",
+            }
+        );
         builder.AddOpenObservability();
         using var exporter = new MetricExporter();
         using var reader = new BaseExportingMetricReader(exporter);
@@ -31,7 +39,9 @@ public sealed class TelemetryRegistrationTests
 
         host.Services.GetRequiredService<MeterProvider>().ForceFlush().ShouldBeTrue();
 
-        exporter.Names.ShouldContain(name => name.StartsWith("dotnet.gc.", StringComparison.Ordinal));
+        exporter.Names.ShouldContain(name =>
+            name.StartsWith("dotnet.gc.", StringComparison.Ordinal)
+        );
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
 
@@ -48,10 +58,17 @@ public sealed class TelemetryRegistrationTests
                 Method = "POST",
                 Url = "https://service.test/private-path?token=private-query",
                 Data = "private-body",
-                Headers = { ["Authorization"] = "private-header" }
+                Headers = { ["Authorization"] = "private-header" },
             },
             User = new SentryUser { Email = "private-email", IpAddress = "private-ip" },
-            SentryExceptions = [new SentryException { Type = nameof(InvalidOperationException), Value = failure.Message }]
+            SentryExceptions =
+            [
+                new SentryException
+                {
+                    Type = nameof(InvalidOperationException),
+                    Value = failure.Message,
+                },
+            ],
         };
         entry.SetExtra("payload", "private-extra");
         entry.SetTag("http_route", "private-route");
@@ -66,13 +83,18 @@ public sealed class TelemetryRegistrationTests
         json.ShouldContain("InvalidOperationException");
         json.ShouldContain("exception_root_type");
         using var document = JsonDocument.Parse(json);
-        document.RootElement.GetProperty("request").GetProperty("method").GetString().ShouldBe("POST");
+        document
+            .RootElement.GetProperty("request")
+            .GetProperty("method")
+            .GetString()
+            .ShouldBe("POST");
         document.RootElement.GetProperty("request").TryGetProperty("other", out _).ShouldBeFalse();
     }
 
     private sealed class MetricExporter : BaseExporter<Metric>
     {
         internal List<string> Names { get; } = [];
+
         public override ExportResult Export(in Batch<Metric> batch)
         {
             foreach (var metric in batch)
