@@ -32,9 +32,15 @@ public static class ExceptionDiagnosticsExtensions
         ArgumentNullException.ThrowIfNull(exception);
         foreach (var current in EnumerateExceptions(exception))
         {
-            if (current is ApiException apiException && (int)apiException.StatusCode is >= 100 and <= 599)
+            if (
+                current is ApiException apiException
+                && (int)apiException.StatusCode is >= 100 and <= 599
+            )
                 return (int)apiException.StatusCode;
-            if (current is HttpRequestException { StatusCode: { } status } && (int)status is >= 100 and <= 599)
+            if (
+                current is HttpRequestException { StatusCode: { } status }
+                && (int)status is >= 100 and <= 599
+            )
                 return (int)status;
         }
         return null;
@@ -60,33 +66,49 @@ public static class ExceptionDiagnosticsExtensions
 
     internal static List<KeyValuePair<string, object?>> CreateAttributes(
         Exception exception,
-        CancellationToken requestAborted = default)
+        CancellationToken requestAborted = default
+    )
     {
         var chain = EnumerateExceptions(exception).ToList();
 
         // A JSON failure elsewhere in an aggregate is not evidence of a failed HTTP response.
-        var jsonResponse = chain.OfType<ApiException>().FirstOrDefault(error =>
-            EnumerateExceptions(error).Any(inner => inner is JsonException));
+        var jsonResponse = chain
+            .OfType<ApiException>()
+            .FirstOrDefault(error =>
+                EnumerateExceptions(error).Any(inner => inner is JsonException)
+            );
         var jsonError = jsonResponse is not null
             ? EnumerateExceptions(jsonResponse).OfType<JsonException>().First()
             : chain.OfType<JsonException>().FirstOrDefault();
         var status = (jsonResponse ?? exception).GetHttpStatusCode();
         var cancellation = chain.OfType<OperationCanceledException>().FirstOrDefault();
-        var kind = jsonResponse is not null ? "response_deserialization"
+        var kind =
+            jsonResponse is not null ? "response_deserialization"
             : jsonError is not null ? "json"
             : chain.Any(error => error is TimeoutException or TimeoutRejectedException) ? "timeout"
             : cancellation is not null ? "canceled"
             : status is >= 400 ? "http_status"
-            : chain.Any(error => error is HttpRequestException or HttpIOException or SocketException) ? "transport" : "application";
-        var requestError = chain.Select(error => error switch
-        {
-            HttpRequestException http => (HttpRequestError?)http.HttpRequestError,
-            HttpIOException http => http.HttpRequestError,
-            _ => null
-        }).FirstOrDefault(error => error is not null and not HttpRequestError.Unknown);
+            : chain.Any(error =>
+                error is HttpRequestException or HttpIOException or SocketException
+            )
+                ? "transport"
+            : "application";
+        var requestError = chain
+            .Select(error =>
+                error switch
+                {
+                    HttpRequestException http => (HttpRequestError?)http.HttpRequestError,
+                    HttpIOException http => http.HttpRequestError,
+                    _ => null,
+                }
+            )
+            .FirstOrDefault(error => error is not null and not HttpRequestError.Unknown);
         var socketError = chain.OfType<SocketException>().FirstOrDefault()?.SocketErrorCode;
-        var cancellationSource = kind == "timeout" ? "timeout"
-            : requestAborted.IsCancellationRequested && cancellation?.CancellationToken == requestAborted ? "request_aborted"
+        var cancellationSource =
+            kind == "timeout" ? "timeout"
+            : requestAborted.IsCancellationRequested
+            && cancellation?.CancellationToken == requestAborted
+                ? "request_aborted"
             : "unknown";
         // Titles contain typed causes only; messages, URLs and request identifiers stay out.
         var summary = kind switch
@@ -97,11 +119,12 @@ public static class ExceptionDiagnosticsExtensions
                 $"Transport error: {socketError?.ToString() ?? requestError?.ToString()}",
             "transport" => "Transport error",
             "http_status" => $"HTTP response error: {status}",
-            "response_deserialization" => "HTTP response JSON error" + (status is not null ? $" (HTTP {status})" : ""),
+            "response_deserialization" => "HTTP response JSON error"
+                + (status is not null ? $" (HTTP {status})" : ""),
             "json" => "JSON error",
             "timeout" => "Timeout",
             "canceled" => $"Canceled: {cancellationSource}",
-            _ => "Application error"
+            _ => "Application error",
         };
 
         List<KeyValuePair<string, object?>> attributes =
@@ -118,13 +141,22 @@ public static class ExceptionDiagnosticsExtensions
             new("socket_error_code", socketError?.ToString()),
             new("json_error_line", jsonError?.LineNumber),
             new("json_error_byte_position", jsonError?.BytePositionInLine),
-            new("exception_stack_trace", string.Join(Environment.NewLine,
-                chain.Select(error => $"{error.GetType().FullName}{Environment.NewLine}{error.StackTrace}")))
+            new(
+                "exception_stack_trace",
+                string.Join(
+                    Environment.NewLine,
+                    chain.Select(error =>
+                        $"{error.GetType().FullName}{Environment.NewLine}{error.StackTrace}"
+                    )
+                )
+            ),
         ];
         if (kind is "timeout" or "canceled")
             attributes.Add(new("cancellation_source", cancellationSource));
         if ((jsonResponse ?? chain.OfType<ApiExceptionBase>().FirstOrDefault()) is { } apiError)
-            attributes.AddRange(ServiceHttpClientLogEnricher.CreateRequestAttributes(apiError.RequestMessage));
+            attributes.AddRange(
+                ServiceHttpClientLogEnricher.CreateRequestAttributes(apiError.RequestMessage)
+            );
         return attributes;
     }
 }

@@ -21,14 +21,20 @@ internal sealed class LogRecordEnrichmentProcessor(ServiceObservabilityOptions o
         Set(attributes, LogProperties.Level, data.LogLevel.ToString());
 
         if (!string.IsNullOrWhiteSpace(data.EventId.Name))
-            Set(attributes, LogProperties.EventName,
+            Set(
+                attributes,
+                LogProperties.EventName,
                 data.CategoryName == "Microsoft.AspNetCore.HttpLogging.HttpLoggingMiddleware"
-                    && data.EventId.Name == "RequestResponseLog"
+                && data.EventId.Name == "RequestResponseLog"
                     ? "http.request.completed"
-                    : data.EventId.Name);
+                    : data.EventId.Name
+            );
 
-        if (data.CategoryName == "Microsoft.AspNetCore.HttpLogging.HttpLoggingMiddleware"
-            && attributes.FirstOrDefault(attribute => attribute.Key == "Duration").Value is { } duration)
+        if (
+            data.CategoryName == "Microsoft.AspNetCore.HttpLogging.HttpLoggingMiddleware"
+            && attributes.FirstOrDefault(attribute => attribute.Key == "Duration").Value
+                is { } duration
+        )
             Set(attributes, "duration_ms", duration);
 
         // A streamed response may be consumed after its originating activity stopped.
@@ -38,11 +44,20 @@ internal sealed class LogRecordEnrichmentProcessor(ServiceObservabilityOptions o
             data.TraceId = default;
             data.SpanId = default;
             data.TraceFlags = default;
-            if (attributes.FirstOrDefault(attribute => attribute.Key == LogProperties.TraceId).Value is string traceId)
+            if (
+                attributes.FirstOrDefault(attribute => attribute.Key == LogProperties.TraceId).Value
+                is string traceId
+            )
                 data.TraceId = ActivityTraceId.CreateFromString(traceId.AsSpan());
-            if (attributes.FirstOrDefault(attribute => attribute.Key == LogProperties.SpanId).Value is string spanId)
+            if (
+                attributes.FirstOrDefault(attribute => attribute.Key == LogProperties.SpanId).Value
+                is string spanId
+            )
                 data.SpanId = ActivitySpanId.CreateFromString(spanId.AsSpan());
-            if (attributes.FirstOrDefault(attribute => attribute.Key == "trace_flags").Value is int flags)
+            if (
+                attributes.FirstOrDefault(attribute => attribute.Key == "trace_flags").Value
+                is int flags
+            )
                 data.TraceFlags = (ActivityTraceFlags)flags;
         }
 
@@ -55,10 +70,7 @@ internal sealed class LogRecordEnrichmentProcessor(ServiceObservabilityOptions o
         data.Attributes = attributes;
     }
 
-    static void Set(
-        List<KeyValuePair<string, object?>> attributes,
-        string key,
-        object? value)
+    static void Set(List<KeyValuePair<string, object?>> attributes, string key, object? value)
     {
         var index = attributes.FindIndex(attribute => attribute.Key == key);
         var attribute = new KeyValuePair<string, object?>(key, value);

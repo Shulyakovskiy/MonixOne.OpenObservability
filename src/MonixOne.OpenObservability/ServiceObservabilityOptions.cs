@@ -13,13 +13,15 @@ internal sealed record ServiceObservabilityOptions(
     Uri? OtlpEndpoint,
     OtlpExportProtocol OtlpProtocol,
     string? OtlpHeaders,
-    bool ConsoleEnabled)
+    bool ConsoleEnabled
+)
 {
     const string LoggingSection = "Observability:Logging";
 
     public static ServiceObservabilityOptions FromConfiguration(
         IConfiguration configuration,
-        IHostEnvironment environment)
+        IHostEnvironment environment
+    )
     {
         var section = configuration.GetSection(LoggingSection);
         var serviceName = configuration["Service:Name"];
@@ -27,8 +29,12 @@ internal sealed record ServiceObservabilityOptions(
             serviceName = environment.ApplicationName;
 
         var endpointValue = section["OtlpEndpoint"];
-        var endpoint = Uri.TryCreate(endpointValue, UriKind.Absolute, out var parsedEndpoint)
-            && (parsedEndpoint.Scheme == Uri.UriSchemeHttp || parsedEndpoint.Scheme == Uri.UriSchemeHttps)
+        var endpoint =
+            Uri.TryCreate(endpointValue, UriKind.Absolute, out var parsedEndpoint)
+            && (
+                parsedEndpoint.Scheme == Uri.UriSchemeHttp
+                || parsedEndpoint.Scheme == Uri.UriSchemeHttps
+            )
                 ? parsedEndpoint
                 : null;
 
@@ -38,8 +44,7 @@ internal sealed record ServiceObservabilityOptions(
 
         var consoleEnabled = bool.TryParse(section["ConsoleEnabled"], out var configuredConsole)
             ? configuredConsole
-            : environment.IsDevelopment()
-              || environment.IsEnvironment("Local");
+            : environment.IsDevelopment() || environment.IsEnvironment("Local");
 
         return new ServiceObservabilityOptions(
             serviceName,
@@ -49,16 +54,19 @@ internal sealed record ServiceObservabilityOptions(
             endpoint,
             ParseProtocol(section["OtlpProtocol"]),
             headers,
-            consoleEnabled);
+            consoleEnabled
+        );
     }
 
     static string GetServiceVersion()
     {
         var assembly = Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly();
 
-        return assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
-               ?? assembly.GetName().Version?.ToString()
-               ?? "unknown";
+        return assembly
+                .GetCustomAttribute<AssemblyInformationalVersionAttribute>()
+                ?.InformationalVersion
+            ?? assembly.GetName().Version?.ToString()
+            ?? "unknown";
     }
 
     static OtlpExportProtocol ParseProtocol(string? configuredProtocol)
@@ -67,7 +75,7 @@ internal sealed record ServiceObservabilityOptions(
         {
             "grpc" => OtlpExportProtocol.Grpc,
             "http" or "http/protobuf" => OtlpExportProtocol.HttpProtobuf,
-            _ => OtlpExportProtocol.HttpProtobuf
+            _ => OtlpExportProtocol.HttpProtobuf,
         };
     }
 }

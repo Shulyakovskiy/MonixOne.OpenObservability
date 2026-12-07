@@ -15,27 +15,40 @@ internal static class HttpLoggingConfiguration
 
     private static readonly string[] _requestHeaders =
     [
-        "Accept", "Content-Type", "Content-Length", "Content-Encoding", "traceparent", "x-correlation-id",
-        "x-request-id"
+        "Accept",
+        "Content-Type",
+        "Content-Length",
+        "Content-Encoding",
+        "traceparent",
+        "x-correlation-id",
+        "x-request-id",
     ];
 
     private static readonly string[] _responseHeaders =
     [
-        "Content-Type", "Content-Length", "Content-Encoding", "Retry-After", "traceparent", "x-correlation-id",
-        "x-request-id"
+        "Content-Type",
+        "Content-Length",
+        "Content-Encoding",
+        "Retry-After",
+        "traceparent",
+        "x-correlation-id",
+        "x-request-id",
     ];
 
     internal static void AddHttpDiagnostics(this IServiceCollection services)
     {
         services.AddHttpLogging(options =>
         {
-            options.LoggingFields = HttpLoggingFields.RequestMethod | HttpLoggingFields.RequestScheme
-                                                                    | HttpLoggingFields.RequestProtocol |
-                                                                    HttpLoggingFields.RequestHeaders
-                                                                    | HttpLoggingFields.ResponseStatusCode |
-                                                                    HttpLoggingFields.ResponseHeaders
-                                                                    | HttpLoggingFields.Duration
-                                                                    | HttpLoggingFields.RequestBody | HttpLoggingFields.ResponseBody;
+            options.LoggingFields =
+                HttpLoggingFields.RequestMethod
+                | HttpLoggingFields.RequestScheme
+                | HttpLoggingFields.RequestProtocol
+                | HttpLoggingFields.RequestHeaders
+                | HttpLoggingFields.ResponseStatusCode
+                | HttpLoggingFields.ResponseHeaders
+                | HttpLoggingFields.Duration
+                | HttpLoggingFields.RequestBody
+                | HttpLoggingFields.ResponseBody;
             options.CombineLogs = true;
             options.RequestHeaders.Clear();
             options.ResponseHeaders.Clear();
@@ -58,7 +71,9 @@ internal static class HttpLoggingConfiguration
         services.AddRedaction();
         services.AddHttpClientLogEnricher<ServiceHttpClientLogEnricher>();
         services.AddTransient<HttpBodyLoggingHandler>();
-        services.ConfigureHttpClientDefaults(client => client.AddHttpMessageHandler<HttpBodyLoggingHandler>());
+        services.ConfigureHttpClientDefaults(client =>
+            client.AddHttpMessageHandler<HttpBodyLoggingHandler>()
+        );
         services.AddExtendedHttpClientLogging(options =>
         {
             options.LogBody = false;
@@ -75,13 +90,16 @@ internal static class HttpLoggingConfiguration
         // application loggers and body capture without replacing SDK client settings.
         string[] exporterClients = ["OtlpLogExporter", "OtlpTraceExporter", "OtlpMetricExporter"];
         foreach (var name in exporterClients)
-            services.AddHttpClient(name)
+            services
+                .AddHttpClient(name)
                 .RemoveAllLoggers()
-                .ConfigureAdditionalHttpMessageHandlers((handlers, _) =>
-                {
-                    for (var index = handlers.Count - 1; index >= 0; index--)
-                        if (handlers[index] is HttpBodyLoggingHandler)
-                            handlers.RemoveAt(index);
-                });
+                .ConfigureAdditionalHttpMessageHandlers(
+                    (handlers, _) =>
+                    {
+                        for (var index = handlers.Count - 1; index >= 0; index--)
+                            if (handlers[index] is HttpBodyLoggingHandler)
+                                handlers.RemoveAt(index);
+                    }
+                );
     }
 }

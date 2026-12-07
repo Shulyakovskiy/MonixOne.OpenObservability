@@ -15,14 +15,15 @@ public static class LoggingExtensions
         string operation,
         string? entityType = null,
         object? entityId = null,
-        object? entityVersion = null)
+        object? entityVersion = null
+    )
     {
         ArgumentNullException.ThrowIfNull(logger);
         ArgumentException.ThrowIfNullOrWhiteSpace(operation);
 
         var scope = new List<KeyValuePair<string, object?>>(4)
         {
-            new(LogProperties.Operation, operation)
+            new(LogProperties.Operation, operation),
         };
 
         if (!string.IsNullOrWhiteSpace(entityType))
@@ -32,7 +33,9 @@ public static class LoggingExtensions
             scope.Add(new KeyValuePair<string, object?>(LogProperties.EntityId, entityId));
 
         if (entityVersion is not null)
-            scope.Add(new KeyValuePair<string, object?>(LogProperties.EntityVersion, entityVersion));
+            scope.Add(
+                new KeyValuePair<string, object?>(LogProperties.EntityVersion, entityVersion)
+            );
 
         return logger.BeginScope(scope);
     }
@@ -45,7 +48,8 @@ public static class LoggingExtensions
         LogLevel logLevel,
         string eventName,
         string message,
-        params object?[] args)
+        params object?[] args
+    )
     {
         ArgumentNullException.ThrowIfNull(logger);
         ArgumentException.ThrowIfNullOrWhiteSpace(eventName);
@@ -63,7 +67,8 @@ public static class LoggingExtensions
         string eventName,
         Exception exception,
         string message,
-        params object?[] args)
+        params object?[] args
+    )
     {
         ArgumentNullException.ThrowIfNull(logger);
         ArgumentException.ThrowIfNullOrWhiteSpace(eventName);

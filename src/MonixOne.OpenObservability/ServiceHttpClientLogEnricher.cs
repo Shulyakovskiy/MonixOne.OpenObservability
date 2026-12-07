@@ -11,8 +11,12 @@ namespace MonixOne.OpenObservability;
 /// </summary>
 internal sealed class ServiceHttpClientLogEnricher : IHttpClientLogEnricher
 {
-    public void Enrich(IEnrichmentTagCollector collector, HttpRequestMessage request,
-        HttpResponseMessage? response, Exception? exception)
+    public void Enrich(
+        IEnrichmentTagCollector collector,
+        HttpRequestMessage request,
+        HttpResponseMessage? response,
+        Exception? exception
+    )
     {
         foreach (var attribute in CreateRequestAttributes(request))
             if (attribute.Value is not null)
@@ -21,11 +25,27 @@ internal sealed class ServiceHttpClientLogEnricher : IHttpClientLogEnricher
             collector.Add("upstream_status_code", (int)response.StatusCode);
         if (exception is not null)
             foreach (var attribute in ExceptionDiagnosticsExtensions.CreateAttributes(exception))
-                if (attribute.Value is not null && attribute.Key is "failure_kind" or "http_request_error" or "socket_error_code")
+                if (
+                    attribute.Value is not null
+                    && attribute.Key
+                        is "failure_kind"
+                            or "http_request_error"
+                            or "socket_error_code"
+                )
                     collector.Add(attribute.Key, attribute.Value);
-        if (request.Options.TryGetValue(new HttpRequestOptionsKey<string>(HttpRequestMessageOptions.RelativePathTemplate), out var route))
+        if (
+            request.Options.TryGetValue(
+                new HttpRequestOptionsKey<string>(HttpRequestMessageOptions.RelativePathTemplate),
+                out var route
+            )
+        )
             collector.Add("http_route", route);
-        if (request.Options.TryGetValue(new HttpRequestOptionsKey<Type>(HttpRequestMessageOptions.InterfaceType), out var contract))
+        if (
+            request.Options.TryGetValue(
+                new HttpRequestOptionsKey<Type>(HttpRequestMessageOptions.InterfaceType),
+                out var contract
+            )
+        )
             collector.Add("http_client", contract.Name);
 
         // Native LogContentHeaders is experimental in the installed Microsoft package.
@@ -34,22 +54,41 @@ internal sealed class ServiceHttpClientLogEnricher : IHttpClientLogEnricher
         AddContentHeaders(collector, "http.response.header", response?.Content.Headers);
     }
 
-    internal static List<KeyValuePair<string, object?>> CreateRequestAttributes(HttpRequestMessage request)
+    internal static List<KeyValuePair<string, object?>> CreateRequestAttributes(
+        HttpRequestMessage request
+    )
     {
-        List<KeyValuePair<string, object?>> attributes = [new("dependency_http_method", request.Method.Method)];
+        List<KeyValuePair<string, object?>> attributes =
+        [
+            new("dependency_http_method", request.Method.Method),
+        ];
         if (request.RequestUri is { IsAbsoluteUri: true } uri)
         {
             attributes.Add(new("dependency_address", uri.Host));
             attributes.Add(new("dependency_port", uri.Port));
         }
-        if (request.Options.TryGetValue(new HttpRequestOptionsKey<string>(HttpRequestMessageOptions.RelativePathTemplate), out var route))
+        if (
+            request.Options.TryGetValue(
+                new HttpRequestOptionsKey<string>(HttpRequestMessageOptions.RelativePathTemplate),
+                out var route
+            )
+        )
             attributes.Add(new("dependency_http_route", route));
-        if (request.Options.TryGetValue(new HttpRequestOptionsKey<Type>(HttpRequestMessageOptions.InterfaceType), out var contract))
+        if (
+            request.Options.TryGetValue(
+                new HttpRequestOptionsKey<Type>(HttpRequestMessageOptions.InterfaceType),
+                out var contract
+            )
+        )
             attributes.Add(new("dependency_client", contract.FullName));
         return attributes;
     }
 
-    private static void AddContentHeaders(IEnrichmentTagCollector collector, string prefix, HttpContentHeaders? headers)
+    private static void AddContentHeaders(
+        IEnrichmentTagCollector collector,
+        string prefix,
+        HttpContentHeaders? headers
+    )
     {
         if (headers?.ContentType is { } contentType)
             collector.Add($"{prefix}.content-type", contentType.ToString());
