@@ -19,10 +19,16 @@ internal sealed class ServiceHttpLoggingInterceptor : IHttpLoggingInterceptor
         }
 
         context.Disable(HttpLoggingFields.RequestPath | HttpLoggingFields.RequestQuery);
-        context.AddParameter("http_route",
-            (context.HttpContext.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? "{unmatched}");
+        context.AddParameter(
+            "http_route",
+            (context.HttpContext.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText
+                ?? "{unmatched}"
+        );
         context.AddParameter("http_method", context.HttpContext.Request.Method);
-        context.AddParameter("http.request.header.content-type", context.HttpContext.Request.ContentType);
+        context.AddParameter(
+            "http.request.header.content-type",
+            context.HttpContext.Request.ContentType
+        );
         return ValueTask.CompletedTask;
     }
 
@@ -32,7 +38,10 @@ internal sealed class ServiceHttpLoggingInterceptor : IHttpLoggingInterceptor
             return ValueTask.CompletedTask;
 
         context.AddParameter("http_status_code", context.HttpContext.Response.StatusCode);
-        context.AddParameter("http.response.header.content-type", context.HttpContext.Response.ContentType);
+        context.AddParameter(
+            "http.response.header.content-type",
+            context.HttpContext.Response.ContentType
+        );
         return ValueTask.CompletedTask;
     }
 }

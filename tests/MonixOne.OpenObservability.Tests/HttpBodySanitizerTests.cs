@@ -16,7 +16,11 @@ public sealed class HttpBodySanitizerTests
     [InlineData("safe", "abcdefghijklm", "abcdefghijklm")]
     [InlineData("token", "😀😀😀😀😀😀😀", "[REDACTED]")]
     [InlineData("token", "😀😀😀😀😀😀😀😀😀😀😀😀😀", "😀😀😀***😀😀")]
-    public void SensitiveStrings_PreserveOnlyABoundedPreview(string field, string value, string expected)
+    public void SensitiveStrings_PreserveOnlyABoundedPreview(
+        string field,
+        string value,
+        string expected
+    )
     {
         var body = JsonSerializer.Serialize(new Dictionary<string, string> { [field] = value });
 
@@ -31,8 +35,12 @@ public sealed class HttpBodySanitizerTests
     [InlineData(true)]
     public void NestedFields_HaveTheSamePolicyInObjectsAndRootArrays(bool rootArray)
     {
-        const string item = """{"users":[{"Email":"eshulakovsky@example.ru","otp":"123456","safe":"visible"}]}""";
-        var masked = new HttpBodySanitizer().Sanitize(rootArray ? "[" + item + "]" : item, "application/problem+json");
+        const string item =
+            """{"users":[{"Email":"eshulakovsky@example.ru","otp":"123456","safe":"visible"}]}""";
+        var masked = new HttpBodySanitizer().Sanitize(
+            rootArray ? "[" + item + "]" : item,
+            "application/problem+json"
+        );
 
         using var document = JsonDocument.Parse(masked);
         var root = rootArray ? document.RootElement[0] : document.RootElement;
@@ -48,13 +56,20 @@ public sealed class HttpBodySanitizerTests
     {
         var masked = new HttpBodySanitizer().Sanitize(
             "em%61il=eshulakovsky%40example.ru&email=second%40example.ru&otp=123456&safe=visible&safe=another",
-            "application/x-www-form-urlencoded; charset=utf-8");
+            "application/x-www-form-urlencoded; charset=utf-8"
+        );
 
         using var document = JsonDocument.Parse(masked);
-        document.RootElement.GetProperty("email").EnumerateArray().Select(value => value.GetString())
+        document
+            .RootElement.GetProperty("email")
+            .EnumerateArray()
+            .Select(value => value.GetString())
             .ShouldBe(["esh***ru", "sec***ru"]);
         document.RootElement.GetProperty("otp")[0].GetString().ShouldBe("[REDACTED]");
-        document.RootElement.GetProperty("safe").EnumerateArray().Select(value => value.GetString())
+        document
+            .RootElement.GetProperty("safe")
+            .EnumerateArray()
+            .Select(value => value.GetString())
             .ShouldBe(["visible", "another"]);
     }
 
@@ -63,6 +78,8 @@ public sealed class HttpBodySanitizerTests
     [InlineData("{\"token\":\"incomplete")]
     public void InvalidJson_NeverFallsBackToAPartiallyVisibleRawBody(string body)
     {
-        new HttpBodySanitizer().Sanitize(body, "application/json").ShouldBe("[omitted: invalid_json]");
+        new HttpBodySanitizer()
+            .Sanitize(body, "application/json")
+            .ShouldBe("[omitted: invalid_json]");
     }
 }
