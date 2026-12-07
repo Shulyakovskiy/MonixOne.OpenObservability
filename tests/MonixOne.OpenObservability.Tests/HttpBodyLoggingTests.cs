@@ -259,16 +259,21 @@ public sealed class HttpBodyLoggingTests
         await using var server = builder.Build();
         server.UseRouting();
         server.UseOpenObservability();
-        server.MapPost("/users/{id}", async context =>
-        {
-            using var reader = new StreamReader(context.Request.Body);
-            (await reader.ReadToEndAsync(context.RequestAborted)).ShouldContain("private-password");
-            context.Response.ContentType = "application/json";
-            await context.Response.WriteAsync(
-                """{"access_token":"private-response-token","safe":"visible"}""",
-                context.RequestAborted
-            );
-        });
+        server.MapPost(
+            "/users/{id}",
+            async context =>
+            {
+                using var reader = new StreamReader(context.Request.Body);
+                (await reader.ReadToEndAsync(context.RequestAborted)).ShouldContain(
+                    "private-password"
+                );
+                context.Response.ContentType = "application/json";
+                await context.Response.WriteAsync(
+                    """{"access_token":"private-response-token","safe":"visible"}""",
+                    context.RequestAborted
+                );
+            }
+        );
         await server.StartAsync(TestContext.Current.CancellationToken);
         using var client = new HttpClient();
 
@@ -352,17 +357,20 @@ public sealed class HttpBodyLoggingTests
         builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
         var server = builder.Build();
-        server.MapGet("/", async context =>
-        {
-            context.Response.ContentType = "application/json";
-            await context.Response.WriteAsync("{\"safe\":", context.RequestAborted);
-            await context.Response.Body.FlushAsync(context.RequestAborted);
-            await release.WaitAsync(context.RequestAborted);
-            await context.Response.WriteAsync(
-                "\"visible\",\"password\":\"private-password\"}",
-                context.RequestAborted
-            );
-        });
+        server.MapGet(
+            "/",
+            async context =>
+            {
+                context.Response.ContentType = "application/json";
+                await context.Response.WriteAsync("{\"safe\":", context.RequestAborted);
+                await context.Response.Body.FlushAsync(context.RequestAborted);
+                await release.WaitAsync(context.RequestAborted);
+                await context.Response.WriteAsync(
+                    "\"visible\",\"password\":\"private-password\"}",
+                    context.RequestAborted
+                );
+            }
+        );
         return server;
     }
 

@@ -23,6 +23,11 @@ jobs:
             9.0.x
             10.0.x
 
+      - name: Check formatting
+        run: |
+          dotnet tool restore
+          dotnet csharpier check .
+
       - name: Restore
         run: dotnet restore MonixOne.OpenObservability.sln --disable-parallel
 

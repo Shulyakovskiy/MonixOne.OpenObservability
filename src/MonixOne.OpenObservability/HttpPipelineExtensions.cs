@@ -48,8 +48,8 @@ internal sealed class CorrelationMiddleware(
                 scope.ClearBreadcrumbs();
                 scope.SetTag(LogProperties.TraceId, traceId);
                 scope.SetTag(LogProperties.SpanId, activity.SpanId.ToString());
-                var route = (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText
-                    ?? "{unmatched}";
+                var route =
+                    (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? "{unmatched}";
                 scope.SetTag("endpoint", route);
                 scope.SetTag("http_route", route);
                 scope.SetTag("http_method", context.Request.Method);

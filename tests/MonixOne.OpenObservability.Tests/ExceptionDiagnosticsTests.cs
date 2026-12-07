@@ -517,8 +517,8 @@ public sealed class ExceptionDiagnosticsTests
                 Func<TState, Exception?, string> formatter
             )
             {
-                var attributes = (state as IEnumerable<KeyValuePair<string, object?>>)?.ToList()
-                    ?? [];
+                var attributes =
+                    (state as IEnumerable<KeyValuePair<string, object?>>)?.ToList() ?? [];
                 owner._scopes.ForEachScope(
                     (scope, fields) =>
                     {

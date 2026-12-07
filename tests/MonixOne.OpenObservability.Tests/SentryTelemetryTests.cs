@@ -576,20 +576,23 @@ public sealed class SentryTelemetryTests
         await using var server = builder.Build();
         server.UseRouting();
         server.UseOpenObservability();
-        server.MapGet("/users/{id}", async context =>
-        {
-            await Task.Yield();
-            context
-                .RequestServices.GetRequiredService<ILogger<SentryTelemetryTests>>()
-                .LogEvent(
-                    LogLevel.Information,
-                    "operation.updated",
-                    "Step {operation} {payload}",
-                    "profile.read",
-                    "private-step"
-                );
-            throw new InvalidOperationException("private-exception");
-        });
+        server.MapGet(
+            "/users/{id}",
+            async context =>
+            {
+                await Task.Yield();
+                context
+                    .RequestServices.GetRequiredService<ILogger<SentryTelemetryTests>>()
+                    .LogEvent(
+                        LogLevel.Information,
+                        "operation.updated",
+                        "Step {operation} {payload}",
+                        "profile.read",
+                        "private-step"
+                    );
+                throw new InvalidOperationException("private-exception");
+            }
+        );
         await server.StartAsync(TestContext.Current.CancellationToken);
         using var client = new HttpClient();
 

@@ -63,8 +63,8 @@ internal sealed record ServiceObservabilityOptions(
         var assembly = Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly();
 
         return assembly
-            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()
-            ?.InformationalVersion
+                .GetCustomAttribute<AssemblyInformationalVersionAttribute>()
+                ?.InformationalVersion
             ?? assembly.GetName().Version?.ToString()
             ?? "unknown";
     }
