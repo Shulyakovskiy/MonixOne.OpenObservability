@@ -2,7 +2,7 @@
 
 ![MonixOne.OpenObservability](https://raw.githubusercontent.com/Shulyakovskiy/MonixOne.OpenObservability/main/assets/openobservability-icon.png)
 
-Центральная телеметрия для ASP.NET Core и .NET 9/10: OpenTelemetry, Sentry,
+Центральная телеметрия для ASP.NET Core и .NET 10: OpenTelemetry, Sentry,
 корреляция запросов, HTTP-логирование с маскированием тел и диагностика исключений.
 
 [Репозиторий](https://github.com/Shulyakovskiy/MonixOne.OpenObservability) ·
@@ -158,7 +158,7 @@ Observability__Logging__ConsoleEnabled=false
 | Трассировки | `/v1/traces` |
 | Метрики | `/v1/metrics` |
 
-Собираются стандартные метрики .NET 9/10 из meters:
+Собираются стандартные метрики .NET 10 из meters:
 
 - `Microsoft.AspNetCore.Hosting`;
 - `Microsoft.AspNetCore.Server.Kestrel`;
@@ -602,7 +602,7 @@ HTTP 200 входящего запроса не подтверждает усп�
 
 ```text
 src/MonixOne.OpenObservability/        Исходный код пакета
-tests/MonixOne.OpenObservability.Tests/ Проверки .NET 9/10
+tests/MonixOne.OpenObservability.Tests/ Проверки .NET 10
 assets/                              Иконка пакета
 Directory.Build.props                Общие настройки сборки и анализаторов
 Directory.Packages.props             Центральные версии зависимостей
@@ -641,7 +641,7 @@ dotnet pack src/MonixOne.OpenObservability/MonixOne.OpenObservability.csproj \
 
 ### CI и публикация
 
-CI собирает Release, запускает проверки на .NET 9/10 и создаёт NuGet-артефакты.
+CI собирает Release, запускает проверки на .NET 10 и создаёт NuGet-артефакты.
 Publish workflow запускается после merge pull request в `main` и использует
 GitHub environment `production`, NuGet trusted publishing и секрет `NUGET_USER`.
 
