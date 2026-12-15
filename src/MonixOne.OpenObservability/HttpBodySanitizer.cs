@@ -12,72 +12,140 @@ namespace MonixOne.OpenObservability;
 /// </summary>
 internal sealed class HttpBodySanitizer
 {
+    private static readonly Dictionary<string, Func<string, string>> _partialMasks =
+        MatchAtAnyDepth([
+                "email",
+                "emailAddress",
+                "email_address",
+                "phone",
+                "phoneNumber",
+                "phone_number",
+                "contact",
+                "contactValue",
+                "contact_value",
+                "recipient",
+                "destination",
+                "number",
+                "username",
+                "user_name",
+                "firstName",
+                "first_name",
+                "lastName",
+                "last_name",
+                "fullName",
+                "full_name",
+                "birthDate",
+                "birth_date",
+                "dateOfBirth",
+                "date_of_birth",
+                "cardNumber",
+                "card_number",
+                "ssn",
+                "iban",
+                "password",
+                "passwd",
+                "pwd",
+                "oldPassword",
+                "old_password",
+                "newPassword",
+                "new_password",
+                "currentPassword",
+                "current_password",
+                "secret",
+                "clientSecret",
+                "client_secret",
+                "client-secret",
+                "token",
+                "accessToken",
+                "access_token",
+                "refreshToken",
+                "refresh_token",
+                "idToken",
+                "id_token",
+                "id_token_hint",
+                "token_hint",
+                "sessionToken",
+                "session_token",
+                "bearerToken",
+                "bearer_token",
+                "authorization",
+                "cookie",
+                "cookies",
+                "set-cookie",
+                "apiKey",
+                "api_key",
+                "api-key",
+            ])
+            .ToDictionary(
+                field => field,
+                _ => (Func<string, string>)MaskValue,
+                StringComparer.OrdinalIgnoreCase
+            );
+
     private static readonly string[] _sensitiveFields =
     [
-        "*password*",
-        "*passwd*",
-        "*pwd*",
-        "*secret*",
-        "*token*",
-        "*api_key*",
-        "*api-key*",
-        "*apikey*",
-        "*authorization*",
-        "*cookie*",
-        "*credential*",
-        "*otp*",
-        "*assertion*",
-        "*challenge*",
-        "*signature*",
-        "*email*",
-        "*phone*",
-        "*contactvalue*",
-        "*contact_value*",
-        "*private*key*",
-        "*signing*key*",
-        "*hmac*key*",
-        "code",
-        "*.code",
-        "*code_verifier*",
-        "*codeverifier*",
-        "*verificationcode*",
-        "*verification_code*",
-        "*confirmationcode*",
-        "*confirmation_code*",
-        "*error_description*",
-        "*errordescription*",
-        "*message*",
-        "*detail*",
-        "*exception*",
-        "*stacktrace*",
-        "text",
-        "*.text",
-        "body",
-        "*.body",
-        "destination",
-        "*.destination",
-        "number",
-        "*.number",
-        "*firstname*",
-        "*lastname*",
-        "*fullname*",
-        "*first_name*",
-        "*last_name*",
-        "*full_name*",
-        "*birth*",
-        "*cardnumber*",
-        "*card_number*",
-        "*cvv*",
-        "*ssn*",
-        "*iban*",
+        .. _partialMasks.Keys,
+        .. MatchAtAnyDepth([
+            "code",
+            "otp",
+            "otpCode",
+            "otp_code",
+            "otpGrant",
+            "otp_grant",
+            "passkeyGrant",
+            "passkey_grant",
+            "authorizationCode",
+            "authorization_code",
+            "codeVerifier",
+            "code_verifier",
+            "verificationCode",
+            "verification_code",
+            "confirmationCode",
+            "confirmation_code",
+            "challenge",
+            "codeChallenge",
+            "code_challenge",
+            "nonce",
+            "credential",
+            "credentials",
+            "assertion",
+            "signature",
+            "clientDataJSON",
+            "attestationObject",
+            "authenticatorData",
+            "userHandle",
+            "allowCredentials",
+            "excludeCredentials",
+            "privateKey",
+            "private_key",
+            "signingKey",
+            "signing_key",
+            "hmacKey",
+            "hmac_key",
+            "cvv",
+            "text",
+            "body",
+            "html",
+            // Arbitrary error descriptions may contain reflected secrets.
+            "message",
+            "detail",
+            "errorDescription",
+            "error_description",
+            "errorMessage",
+            "error_message",
+            "exception",
+            "stackTrace",
+            "stack_trace",
+        ]),
+        "claims.*.value",
+        "*.claims.*.value",
     ];
 
-    private static readonly Dictionary<string, Func<string, string>> _partialMasks =
-        _sensitiveFields.ToDictionary(
-            field => field,
-            _ => (Func<string, string>)MaskValue,
-            StringComparer.OrdinalIgnoreCase
-        );
+    private static readonly string[] _formFields = [.. _sensitiveFields, "state"];
+    private static readonly string[] _messageFormFields = [.. _formFields, "from", "to"];
+
+    private static IEnumerable<string> MatchAtAnyDepth(string[] fields) =>
+        fields.SelectMany(field => new[] { field, "*." + field });
 
     internal string Sanitize(string body, string? contentType)
     {
@@ -101,6 +169,7 @@ internal sealed class HttpBodySanitizer
                 // Decode field names and repeated values with the platform parser.
                 // Apply the library's field rules to each value, preserving repeated fields.
                 var form = QueryHelpers.ParseQuery(body);
+                var fields = form.ContainsKey("Body") ? _messageFormFields : _formFields;
                 masked = JsonSerializer.Serialize(
                     form.ToDictionary(
                         field => field.Key,
@@ -112,11 +181,7 @@ internal sealed class HttpBodySanitizer
                                         new Dictionary<string, string?> { [field.Key] = value }
                                     );
                                     using var document = JsonDocument.Parse(
-                                        json.MaskFields(
-                                            _sensitiveFields,
-                                            "[REDACTED]",
-                                            _partialMasks
-                                        )
+                                        json.MaskFields(fields, "[REDACTED]", _partialMasks)
                                     );
                                     return document.RootElement.GetProperty(field.Key).GetString();
                                 })
