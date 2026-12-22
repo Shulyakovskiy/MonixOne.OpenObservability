@@ -6,7 +6,7 @@
     <Title>MonixOne.OpenObservability</Title>
     <Copyright>MonixOne</Copyright>
     <PackageIcon>assets/openobservability-icon.png</PackageIcon>
-    <Version>2.0.0</Version>
+    <Version>2.0.1</Version>
     <Authors>Shulyakovsky.E</Authors>
     <Description>Central OpenTelemetry logs, traces and metrics for .NET 10 services, with Sentry integration, HTTP body masking and automatic exception diagnostics.</Description>
     <PackageTags>opentelemetry;observability;logging;tracing;metrics;sentry;http;httpclient;redaction;aspnetcore</PackageTags>
@@ -16,7 +16,7 @@
     <RepositoryUrl>https://github.com/Shulyakovskiy/MonixOne.OpenObservability</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
-    <PackageReleaseNotes>Target .NET 10. Mask confidential HTTP payload fields by exact name and retain diagnostic metadata.</PackageReleaseNotes>
+    <PackageReleaseNotes>Reduce HTTP body masking CPU and allocations with System.Text.Json and pooled buffers. Preserve sensitive field rules for JSON and forms.</PackageReleaseNotes>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
@@ -25,7 +25,6 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.Extensions.Http.Diagnostics" />
     <PackageReference Include="Microsoft.Extensions.Compliance.Redaction" />
-    <PackageReference Include="JsonMasking" />
     <PackageReference Include="Nerdbank.Streams" />
     <PackageReference Include="Refit" />
     <PackageReference Include="Polly.Core" />

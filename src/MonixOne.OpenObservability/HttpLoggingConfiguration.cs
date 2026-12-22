@@ -57,7 +57,7 @@ internal static class HttpLoggingConfiguration
             foreach (var header in _responseHeaders)
                 options.ResponseHeaders.Add(header);
 
-            // The platform captures bounded bodies; JsonMasking redacts them
+            // The platform captures bounded bodies; HttpBodySanitizer redacts them
             // before any ILogger provider receives the record.
             options.RequestBodyLogLimit = BodyLimitBytes;
             options.ResponseBodyLogLimit = BodyLimitBytes;
