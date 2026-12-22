@@ -44,7 +44,7 @@ ASP.NET Core и `HttpClient` используют стандартный `tracep
 
 ```xml
 <ItemGroup>
-    <PackageVersion Include="MonixOne.OpenObservability" Version="1.0.4" />
+    <PackageVersion Include="MonixOne.OpenObservability" Version="2.0.1" />
 </ItemGroup>
 ```
 
