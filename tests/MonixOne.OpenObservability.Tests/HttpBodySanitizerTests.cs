@@ -149,4 +149,156 @@ public sealed class HttpBodySanitizerTests
             .Sanitize(body, "application/json")
             .ShouldBe("[omitted: invalid_json]");
     }
+
+    [Fact]
+    public void ClaimsAndDottedKeys_MaskOnlyMatchingPaths()
+    {
+        const string body = """
+            {
+              "claims":{"value":"direct","role":{"nested":{"VALUE":"hidden"}}},
+              "data":[{"Claims":[{"value":"hidden"}],"value":"visible"}],
+              "profile.claims.0.value":"hidden",
+              "user.access_token":"abcdefghijklm",
+              "account.emailConfirmed":true,
+              "other":{"value":"visible"},
+              "to":"visible","state":"visible"
+            }
+            """;
+
+        var masked = new HttpBodySanitizer().Sanitize(body, "application/json; charset=utf-8");
+
+        using var document = JsonDocument.Parse(masked);
+        var root = document.RootElement;
+        root.GetProperty("claims").GetProperty("value").GetString().ShouldBe("direct");
+        root.GetProperty("claims")
+            .GetProperty("role")
+            .GetProperty("nested")
+            .GetProperty("VALUE")
+            .GetString()
+            .ShouldBe("[REDACTED]");
+        root.GetProperty("data")[0]
+            .GetProperty("Claims")[0]
+            .GetProperty("value")
+            .GetString()
+            .ShouldBe("[REDACTED]");
+        root.GetProperty("profile.claims.0.value").GetString().ShouldBe("[REDACTED]");
+        root.GetProperty("user.access_token").GetString().ShouldBe("abc***lm");
+        root.GetProperty("account.emailConfirmed").GetBoolean().ShouldBeTrue();
+        root.GetProperty("data")[0].GetProperty("value").GetString().ShouldBe("visible");
+        root.GetProperty("other").GetProperty("value").GetString().ShouldBe("visible");
+        root.GetProperty("to").GetString().ShouldBe("visible");
+        root.GetProperty("state").GetString().ShouldBe("visible");
+    }
+
+    [Fact]
+    public void EscapedNamesAndNonStringValues_NeverExposeNestedSecrets()
+    {
+        const string body = """
+            [{"\u0074oken":12345678901234,"secret":null,"otp":false,"password":true,
+              "credentials":{"id":"hidden"},"cookies":["hidden"],"safe":[null,42,true]}]
+            """;
+
+        var masked = new HttpBodySanitizer().Sanitize(body, "application/json");
+
+        masked.ShouldNotContain("hidden");
+        using var document = JsonDocument.Parse(masked);
+        var item = document.RootElement[0];
+        item.GetProperty("token").GetString().ShouldBe("123***34");
+        item.GetProperty("secret").GetString().ShouldBe("[REDACTED]");
+        item.GetProperty("otp").GetString().ShouldBe("[REDACTED]");
+        item.GetProperty("password").GetString().ShouldBe("[REDACTED]");
+        item.GetProperty("credentials").GetString().ShouldBe("[REDACTED]");
+        item.GetProperty("cookies").GetString().ShouldBe("[\n ***\n]");
+        item.GetProperty("safe")[0].ValueKind.ShouldBe(JsonValueKind.Null);
+        item.GetProperty("safe")[1].GetInt32().ShouldBe(42);
+        item.GetProperty("safe")[2].GetBoolean().ShouldBeTrue();
+    }
+
+    [Fact]
+    public void FormWithoutMessage_MasksStateButKeepsRoutingFields()
+    {
+        var masked = new HttpBodySanitizer().Sanitize(
+            "STATE=hidden&state=hidden&from=origin&to=target&user.token=abcdefghijklm",
+            "application/x-www-form-urlencoded"
+        );
+
+        using var document = JsonDocument.Parse(masked);
+        var root = document.RootElement;
+        root.GetProperty("STATE")
+            .EnumerateArray()
+            .Select(value => value.GetString())
+            .ShouldBe(["[REDACTED]", "[REDACTED]"]);
+        root.GetProperty("from")[0].GetString().ShouldBe("origin");
+        root.GetProperty("to")[0].GetString().ShouldBe("target");
+        root.GetProperty("user.token")[0].GetString().ShouldBe("abc***lm");
+    }
+
+    [Fact]
+    public void Limits_ApplyToUtf8InputAndEscapedOutputSeparately()
+    {
+        var sanitizer = new HttpBodySanitizer();
+        const int limit = HttpLoggingConfiguration.BodyLimitBytes;
+        sanitizer
+            .Sanitize(new string('я', limit / 2), "application/json")
+            .ShouldBe("[omitted: body_limit]");
+        var expanded = "{\"name\":\"" + new string('я', 3000) + "\"}";
+        sanitizer.Sanitize(expanded, "application/json").ShouldBe("[omitted: masked_body_limit]");
+        sanitizer
+            .Sanitize("name=" + new string('я', 3000), "application/x-www-form-urlencoded")
+            .ShouldBe("[omitted: masked_body_limit]");
+
+        const string empty = "{\"safe\":\"\"}";
+        var padding = limit - sanitizer.Sanitize(empty, "application/json").Length;
+        var exact = empty.Insert(empty.Length - 2, new string('x', padding));
+        sanitizer.Sanitize(exact, "application/json").Length.ShouldBe(limit);
+        sanitizer
+            .Sanitize(exact.Insert(exact.Length - 2, "x"), "application/json")
+            .ShouldBe("[omitted: masked_body_limit]");
+    }
+
+    [Fact]
+    public void InvalidNestedData_IsRejectedEvenWhenMaskedOrBeyondOutputLimit()
+    {
+        var sanitizer = new HttpBodySanitizer();
+        var body = """{"credentials":{"name":"first","\u006eame":"second"}}""";
+        sanitizer.Sanitize(body, "application/json").ShouldBe("[omitted: invalid_json]");
+        var truncated = "{\"name\":\"" + new string('я', 3000) + "\"";
+        sanitizer.Sanitize(truncated, "application/json").ShouldBe("[omitted: invalid_json]");
+        sanitizer
+            .Sanitize(new string('[', 33) + new string(']', 33), "application/json")
+            .ShouldBe("[omitted: invalid_json]");
+    }
+
+    [Fact]
+    public void NestedPayload_AllocationsRemainBoundedAfterWarmup()
+    {
+        var body = JsonSerializer.Serialize(
+            new
+            {
+                items = Enumerable
+                    .Range(0, 100)
+                    .Select(id => new
+                    {
+                        id,
+                        name = "location",
+                        category = "park",
+                        email = "hidden@example.test",
+                    }),
+            }
+        );
+        var sanitizer = new HttpBodySanitizer();
+        sanitizer.Sanitize(body, "application/json");
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var masked = sanitizer.Sanitize(body, "application/json");
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        using var document = JsonDocument.Parse(masked);
+        document
+            .RootElement.GetProperty("items")[99]
+            .GetProperty("email")
+            .GetString()
+            .ShouldBe("hid***st");
+        // Запас для различий между средами CI. Регрессия к перебору regex даёт сотни МБ.
+        allocated.ShouldBeLessThan(512 * 1024L);
+    }
 }

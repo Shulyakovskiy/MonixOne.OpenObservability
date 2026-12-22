@@ -28,7 +28,7 @@
 | Входящие HTTP-запросы и ответы | Штатный ASP.NET Core HTTP Logging |
 | Исходящие HTTP-метаданные | `Microsoft.Extensions.Http.Diagnostics` |
 | Захват исходящих тел | Пассивное наблюдение через [Nerdbank.Streams.MonitoringStream](https://github.com/dotnet/Nerdbank.Streams) |
-| Маскирование JSON и форм | `JsonMasking` и штатный парсер `QueryHelpers.ParseQuery` |
+| Маскирование JSON и форм | `System.Text.Json` и штатный парсер `QueryHelpers.ParseQuery` |
 | Диагностика исключений | Автоматическое обогащение обычных вызовов `ILogger` |
 | События ошибок | Официальный Sentry SDK |
 
@@ -230,7 +230,7 @@ HTTP-метаданные, body-события и исключения Refit с�
 - `application/*+json`;
 - `application/x-www-form-urlencoded`.
 
-Рекурсивное маскирование выполняет [JsonMasking](https://github.com/ThiagoBarradas/jsonmasking).
+`HttpBodySanitizer` проверяет JSON через `System.Text.Json` и маскирует поля при записи без регулярных выражений.
 Правила работают без учёта регистра, на любой глубине объектов и массивов.
 
 Правила маскирования сопоставляются с конкретными именами полей. Поэтому
